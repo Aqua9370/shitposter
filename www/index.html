@@ -2116,7 +2116,7 @@
 </div>
 
 <script>
-(() => {
+(async () => {
   "use strict";
 
   /* ============ CONSTANTS ============ */
@@ -5867,11 +5867,66 @@
     }
   }
 
+  const BUNDLED_DICT_URL = "./10000-russian-words-cyrillic-only.txt";
+
   function updateDictInfo() {
     if (dictIsCustom) {
       dictInfo.textContent = "Загружено: " + dictionary.length + " слов, кодировка " + dictEncoding + ".";
+    } else if (dictionary.length > DEFAULT_DICTIONARY.length) {
+      dictInfo.textContent = "Встроенный словарь: " + dictionary.length + " слов.";
     } else {
       dictInfo.textContent = "Встроенный словарь: " + dictionary.length + " фраз.";
+    }
+  }
+
+  function parseDictionaryText(text) {
+    const rawLines = text.replace(/^\uFEFF/, "").replace(/\r/g, "").split("\n");
+    const words = [];
+    for (let i = 0; i < rawLines.length; i += 1) {
+      const line = rawLines[i].trim();
+      if (line.length > 0 && line.length <= 30) {
+        words.push(line);
+      }
+    }
+    return words;
+  }
+
+  async function loadBundledDictionary() {
+    if (dictIsCustom) {
+      return;
+    }
+    try {
+      const response = await fetch(BUNDLED_DICT_URL, { cache: "no-cache" });
+      if (!response.ok) {
+        throw new Error("HTTP " + response.status);
+      }
+      const buffer = await response.arrayBuffer();
+      let text = null;
+      let encoding = "UTF-8";
+      try {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+      } catch (error) {
+        text = null;
+      }
+      if (text === null || text.includes("\uFFFD")) {
+        text = new TextDecoder("windows-1251").decode(buffer);
+        encoding = "Windows-1251";
+      }
+      const words = parseDictionaryText(text);
+      if (words.length === 0) {
+        return;
+      }
+      dictionary = words;
+      dictIsCustom = false;
+      dictEncoding = encoding;
+      dictVersion += 1;
+      updateDictInfo();
+    } catch (error) {
+      dictionary = DEFAULT_DICTIONARY.slice();
+      dictIsCustom = false;
+      dictEncoding = "встроенный";
+      dictVersion += 1;
+      updateDictInfo();
     }
   }
 
@@ -5983,15 +6038,17 @@
     }
   }
 
-  function resetDictionary() {
-    dictionary = DEFAULT_DICTIONARY.slice();
+  async function resetDictionary() {
     dictIsCustom = false;
     dictEncoding = "встроенный";
+    dictionaryTouched = false;
+    dictionary = DEFAULT_DICTIONARY.slice();
     dictVersion += 1;
+    await loadBundledDictionary();
     updateDictInfo();
     idleDeleteDictionary();
     safeStorage.remove(LEGACY_DICT_KEY);
-    if (mode === "dict" && cards.length > 0) {
+    if (cards.length > 0) {
       redrawAllCards();
     }
     showToast("Словарь сброшен к встроенному");
@@ -7123,11 +7180,15 @@
   backgroundModeSelect.value = backgroundMode;
   updateDictInfo();
 
+  await restoreDictionary();
+  if (!dictIsCustom) {
+    await loadBundledDictionary();
+  }
+
   resetFeed(initialSeed);
   feedObserver.observe(topSentinel);
   feedObserver.observe(bottomSentinel);
 
-  restoreDictionary();
   startUnreadPolling();
 
   if (initialMemeId) {
