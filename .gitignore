@@ -1,0 +1,11 @@
+.DS_Store
+Thumbs.db
+*.log
+node_modules/
+android/.gradle/
+android/app/build/
+dist/
+.env
+*.apk
+russian.txt
+10000-russian-words-cyrillic-only.txt
