@@ -1,0 +1,8 @@
+{
+  "appId": "com.babelmemes.app",
+  "appName": "Babel Memes",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}

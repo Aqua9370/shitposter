@@ -4,8 +4,8 @@ Thumbs.db
 node_modules/
 android/.gradle/
 android/app/build/
-dist/
-.env
+android/build/
 *.apk
+.env
 russian.txt
 10000-russian-words-cyrillic-only.txt
