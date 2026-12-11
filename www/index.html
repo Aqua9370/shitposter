@@ -1378,13 +1378,18 @@
   .uid-row {
     display: flex;
     align-items: stretch;
+    flex-wrap: wrap;
     gap: 8px;
   }
 
   .uid-row input {
-    flex: 1 1 auto;
+    flex: 1 1 140px;
     min-width: 0;
     font-size: 11px !important;
+  }
+
+  .uid-row .mini-button {
+    flex: 1 1 auto;
   }
 
   .mini-button {
@@ -2047,6 +2052,7 @@
       <div class="uid-row">
         <input id="myUidField" type="text" readonly spellcheck="false" aria-label="Мой UID">
         <button type="button" class="dialog-button primary mini-button" id="copyMyUid">Скопировать мой UID</button>
+        <button type="button" class="dialog-button mini-button" id="shareMyUid">Отправить мой UID</button>
       </div>
       <p class="dialog-hint">UID нужен, чтобы отправлять мемы другу прямо в приложении. Имена контактов хранятся только на этом устройстве.</p>
       <form class="contact-form" id="contactForm" novalidate>
@@ -2265,6 +2271,7 @@
   const friendsDialog = document.getElementById("friendsDialog");
   const myUidField = document.getElementById("myUidField");
   const copyMyUid = document.getElementById("copyMyUid");
+  const shareMyUid = document.getElementById("shareMyUid");
   const contactForm = document.getElementById("contactForm");
   const contactUid = document.getElementById("contactUid");
   const contactName = document.getElementById("contactName");
@@ -2414,12 +2421,38 @@
 
   function getDeviceId() {
     const stored = safeStorage.get(STORAGE_DEVICE_ID);
-    if (typeof stored === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(stored)) {
-      return stored;
+    const normalized = String(stored == null ? "" : stored).trim().toLowerCase();
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(normalized)) {
+      if (normalized !== stored) {
+        safeStorage.set(STORAGE_DEVICE_ID, normalized);
+      }
+      return normalized;
     }
     const value = generateUuidV4();
     safeStorage.set(STORAGE_DEVICE_ID, value);
     return value;
+  }
+
+  function normalizeUid(value) {
+    return String(value == null ? "" : value).trim().toLowerCase();
+  }
+
+  function uidValidationMessage(value) {
+    const uid = normalizeUid(value);
+    if (!uid) {
+      return "Укажите UID получателя";
+    }
+    if (uid.indexOf("http://") !== -1 ||
+      uid.indexOf("https://") !== -1 ||
+      uid.indexOf("localhost") !== -1 ||
+      uid.indexOf("#m=") !== -1 ||
+      uid.indexOf("=") !== -1 ||
+      uid.indexOf("/") !== -1 ||
+      /\s/.test(uid) ||
+      uid.length < 8) {
+      return "Вставьте UID друга (например f5450b58-...), а не ссылку на мем";
+    }
+    return "";
   }
 
   function makeShortId() {
@@ -2724,6 +2757,15 @@
         return null;
       }
 
+      const memeMatch = /^#m=([A-Za-z0-9]{1,16})$/.exec(raw);
+      if (memeMatch) {
+        const meme = await getMemeByShortId(memeMatch[1]);
+        if (!meme) {
+          return null;
+        }
+        return { seed: meme.seed, bg: meme.bg_mode, text: meme.text_mode };
+      }
+
       if (raw.indexOf("BABEL1|") === 0) {
         const parts = raw.split("|");
         if (parts.length < 4) {
@@ -2935,7 +2977,7 @@
       }
 
       const url = remoteTableUrl() + "?select=*&order=created_at.desc&limit=" + lim + "&offset=" + off;
-      const response = await fetch(url, { headers: restHeaders() });
+      const response = await fetch(url, { cache: "no-store", headers: restHeaders() });
       if (!response || !response.ok) {
         throw new Error("fetch failed");
       }
@@ -2955,7 +2997,7 @@
       }
 
       const url = remoteTableUrl() + "?select=*&id=eq." + encodeURIComponent(id) + "&limit=1";
-      const response = await fetch(url, { headers: restHeaders() });
+      const response = await fetch(url, { cache: "no-store", headers: restHeaders() });
       if (!response || !response.ok) {
         return null;
       }
@@ -3016,8 +3058,8 @@
     async function postDirectShare(payload) {
       const source = payload && typeof payload === "object" ? payload : {};
       const row = {
-        from_uid: String(source.from_uid || getDeviceId()),
-        to_uid: String(source.to_uid == null ? "" : source.to_uid).trim(),
+        from_uid: normalizeUid(source.from_uid || getDeviceId()),
+        to_uid: normalizeUid(source.to_uid),
         seed: String(source.seed == null ? "" : source.seed),
         bg_mode: BG_MODES.has(source.bg_mode) ? source.bg_mode : "standard",
         text_mode: TEXT_MODES.has(source.text_mode) ? source.text_mode : "dict",
@@ -3052,7 +3094,7 @@
     }
 
     async function fetchDirectShares(uid, limit) {
-      const toUid = String(uid == null ? "" : uid).trim();
+      const toUid = normalizeUid(uid);
       if (!toUid || !remoteEnabled()) {
         return [];
       }
@@ -3060,7 +3102,7 @@
       const url = remoteTableUrl("direct_shares") +
         "?select=*&to_uid=eq." + encodeURIComponent(toUid) +
         "&order=created_at.desc&limit=" + lim;
-      const response = await fetch(url, { headers: restHeaders() });
+      const response = await fetch(url, { cache: "no-store", headers: restHeaders() });
       if (!response || !response.ok) {
         throw new Error("inbox fetch failed");
       }
@@ -3069,24 +3111,16 @@
     }
 
     async function fetchUnreadCount(uid) {
-      const toUid = String(uid == null ? "" : uid).trim();
+      const toUid = normalizeUid(uid);
       if (!toUid || !remoteEnabled()) {
         return 0;
       }
       const url = remoteTableUrl("direct_shares") +
         "?select=id&to_uid=eq." + encodeURIComponent(toUid) +
-        "&is_read=eq.false&limit=1000";
-      const response = await fetch(url, { headers: restHeaders({ "Prefer": "count=exact" }) });
+        "&is_read=eq.false&limit=50";
+      const response = await fetch(url, { cache: "no-store", headers: restHeaders() });
       if (!response || !response.ok) {
         return 0;
-      }
-      const range = response.headers.get("content-range") || "";
-      const slash = range.lastIndexOf("/");
-      if (slash !== -1) {
-        const total = Number(range.slice(slash + 1));
-        if (Number.isFinite(total)) {
-          return Math.max(0, total);
-        }
       }
       const payload = await response.json().catch(() => null);
       return Array.isArray(payload) ? payload.length : 0;
@@ -3116,7 +3150,7 @@
       const url = remoteTableUrl("comments") +
         "?select=*&meme_id=eq." + encodeURIComponent(id) +
         "&order=created_at.desc&limit=100";
-      const response = await fetch(url, { headers: restHeaders() });
+      const response = await fetch(url, { cache: "no-store", headers: restHeaders() });
       if (!response || !response.ok) {
         throw new Error("comments fetch failed");
       }
@@ -5141,7 +5175,7 @@
       const seen = new Set();
       const result = [];
       parsed.forEach((item) => {
-        const uid = String(item && item.uid ? item.uid : "").trim();
+        const uid = normalizeUid(item && item.uid ? item.uid : "");
         if (!uid || seen.has(uid)) {
           return;
         }
@@ -5160,7 +5194,7 @@
   }
 
   function getContact(uid) {
-    const value = String(uid == null ? "" : uid);
+    const value = normalizeUid(uid);
     for (let i = 0; i < contacts.length; i += 1) {
       if (contacts[i].uid === value) {
         return contacts[i];
@@ -5170,7 +5204,7 @@
   }
 
   function upsertContact(uid, name) {
-    const value = String(uid == null ? "" : uid).trim();
+    const value = normalizeUid(uid);
     if (!value) {
       return false;
     }
@@ -5189,13 +5223,13 @@
   }
 
   function removeContact(uid) {
-    const value = String(uid == null ? "" : uid);
+    const value = normalizeUid(uid);
     contacts = contacts.filter((contact) => contact.uid !== value);
     saveContacts();
   }
 
   function resolveDisplayName(uid) {
-    const value = String(uid == null ? "" : uid);
+    const value = normalizeUid(uid);
     if (!value) {
       return "Гость";
     }
@@ -5360,7 +5394,7 @@
       directShareContact.appendChild(option);
     });
 
-    const preferredUid = String(preferred == null ? "" : preferred).trim();
+    const preferredUid = normalizeUid(preferred);
     if (preferredUid) {
       const known = contacts.some((contact) => contact.uid === preferredUid);
       directShareContact.value = known ? preferredUid : "";
@@ -5725,14 +5759,23 @@
     if (directShareBusy) {
       return;
     }
-    const toUid = String(directShareUid.value || directShareContact.value || "").trim();
+    const toUid = normalizeUid(directShareUid.value || directShareContact.value);
     directShareError.hidden = true;
-    if (!toUid) {
-      directShareError.textContent = "Укажите UID получателя";
+    const uidError = uidValidationMessage(toUid);
+    if (uidError) {
+      directShareError.textContent = uidError;
       directShareError.hidden = false;
+      showToast(uidError);
       directShareUid.focus();
       return;
     }
+    if (toUid === getDeviceId()) {
+      directShareError.textContent = "Нельзя отправить мем самому себе";
+      directShareError.hidden = false;
+      showToast("Нельзя отправить мем самому себе");
+      return;
+    }
+    directShareUid.value = toUid;
     if (!shareContext) {
       directShareError.textContent = "Нет выбранного мема";
       directShareError.hidden = false;
@@ -6044,10 +6087,10 @@
     dictionaryTouched = false;
     dictionary = DEFAULT_DICTIONARY.slice();
     dictVersion += 1;
+    await idbDelete("dictionary");
+    safeStorage.remove(LEGACY_DICT_KEY);
     await loadBundledDictionary();
     updateDictInfo();
-    idleDeleteDictionary();
-    safeStorage.remove(LEGACY_DICT_KEY);
     if (cards.length > 0) {
       redrawAllCards();
     }
@@ -6118,20 +6161,24 @@
       bg: backgroundMode,
       text: mode
     });
+    const native = isNativePlatform();
+    const memeId = shareContext && shareContext.memeId ? String(shareContext.memeId) : "";
+    const shareText = memeId ? "#m=" + memeId : code;
     const data = {
       title: "Вавилон мемов",
-      text: "Сид мема: " + code,
-      url
+      text: native ? shareText : "Сид мема: " + code
     };
+    if (!native) {
+      data.url = url;
+    }
 
-    if (isNativePlatform()) {
+    if (native) {
       const share = nativePlugin("Share");
       if (share) {
         try {
           await share.share({
             title: "Вавилонский мем",
-            text: "Сид мема: " + code,
-            url
+            text: shareText
           });
           backendAdapter.recordAction("share", seedKey);
           showToast("Мем отправлен");
@@ -6809,12 +6856,52 @@
       const copied = await copyText(getDeviceId());
       showToast(copied ? "Ваш UID скопирован" : "Не удалось скопировать UID");
     });
+    shareMyUid.addEventListener("click", async () => {
+      const myDeviceId = getDeviceId();
+      const payload = { title: "Мой UID в Вавилонских мемах", text: myDeviceId };
+      if (isNativePlatform()) {
+        const share = nativePlugin("Share");
+        if (share) {
+          try {
+            await share.share(payload);
+            showToast("UID отправлен");
+            return;
+          } catch (error) {
+            const message = String(error && error.message ? error.message : error || "").toLowerCase();
+            if (message.indexOf("cancel") >= 0 || message.indexOf("отмен") >= 0) {
+              showToast("Шаринг отменён");
+              return;
+            }
+          }
+        }
+      }
+      if (typeof navigator.share === "function") {
+        try {
+          await navigator.share(payload);
+          showToast("UID отправлен");
+          return;
+        } catch (error) {
+          if (error && error.name === "AbortError") {
+            showToast("Шаринг отменён");
+            return;
+          }
+        }
+      }
+      const copied = await copyText(myDeviceId);
+      showToast(copied ? "Ваш UID скопирован" : "Не удалось скопировать UID");
+    });
     contactForm.addEventListener("submit", (event) => {
       event.preventDefault();
-      const uid = contactUid.value.trim();
+      const uid = normalizeUid(contactUid.value);
       const name = contactName.value.trim();
-      if (!uid) {
-        showToast("Введите UID контакта");
+      const uidError = uidValidationMessage(uid);
+      if (uidError) {
+        showToast(uidError);
+        contactUid.focus();
+        return;
+      }
+      if (uid === getDeviceId()) {
+        showToast("Это ваш собственный UID");
         contactUid.focus();
         return;
       }
