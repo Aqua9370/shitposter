@@ -1835,6 +1835,30 @@
       grid-template-columns: 1fr;
     }
   }
+
+  /* ---------- local test hand-drawn icons ---------- */
+
+  .ui-icon {
+    width: 26px;
+    height: 26px;
+    flex: 0 0 auto;
+    object-fit: contain;
+    mix-blend-mode: screen;
+    pointer-events: none;
+    -webkit-user-drag: none;
+  }
+
+  .icon-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .tool-button,
+  .filters-toggle,
+  .dialog-button,
+  .mini-button {
+    min-height: 44px;
+  }
 </style>
 </head>
 <body>
@@ -1848,25 +1872,17 @@
       <button type="button" data-tab="generator" role="tab" aria-selected="true" class="active">Генератор</button>
       <button type="button" data-tab="community" role="tab" aria-selected="false">Находки</button>
     </div>
-    <button type="button" class="tool-button friends-button" id="friendsButton" aria-haspopup="dialog" title="Друзья и входящие">
-      <span class="friends-emoji" aria-hidden="true">👥</span>
+    <button type="button" class="tool-button friends-button icon-button" id="friendsButton" aria-haspopup="dialog" title="Друзья и входящие">
+      <img class="ui-icon" src="icons/friends.png" alt="" aria-hidden="true">
       <span class="friends-label">Друзья</span>
       <span class="friends-badge" id="friendsBadge" hidden>0</span>
     </button>
-    <button type="button" class="tool-button stats-button" id="statsButton" aria-haspopup="dialog" title="Статистика просмотров">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M4 20V10"></path>
-        <path d="M10 20V4"></path>
-        <path d="M16 20v-7"></path>
-        <path d="M22 20H2"></path>
-      </svg>
+    <button type="button" class="tool-button stats-button icon-button" id="statsButton" aria-haspopup="dialog" title="Статистика просмотров">
+      <img class="ui-icon" src="icons/stats.png" alt="" aria-hidden="true">
       <span class="stats-label">Стата</span>
     </button>
-    <button type="button" class="filters-toggle" id="filtersToggle" aria-expanded="false" aria-controls="toolbar">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="12" cy="12" r="3"></circle>
-        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
-      </svg>
+    <button type="button" class="filters-toggle icon-button" id="filtersToggle" aria-expanded="false" aria-controls="toolbar">
+      <img class="ui-icon" src="icons/settings.png" alt="" aria-hidden="true">
       Фильтры
     </button>
     <div class="toolbar" id="toolbar">
@@ -1902,9 +1918,7 @@
         Словарь
       </button>
       <button type="button" class="tool-button toggle-button" id="likedFilter" aria-pressed="false" title="Показывать только лайкнутые мемы">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"></path>
-        </svg>
+        <img class="ui-icon" id="likedFilterIcon" src="icons/like_empty.png" alt="" aria-hidden="true">
         Лайки
       </button>
     </div>
@@ -1929,32 +1943,32 @@
 
   <aside class="action-rail" aria-label="Действия с текущим мемом">
     <button type="button" class="rail-button" id="likeButton" aria-label="Поставить лайк" aria-pressed="false">
-      <span class="rail-icon rail-icon-emoji" aria-hidden="true">❤️</span>
+      <span class="rail-icon" aria-hidden="true"><img class="ui-icon" id="likeIcon" src="icons/like_empty.png" alt=""></span>
       <span class="rail-label">Лайк</span>
       <span class="rail-count" id="likeCount">0</span>
     </button>
     <button type="button" class="rail-button" id="publishButton" aria-label="Опубликовать текущий мем в находки">
-      <span class="rail-icon rail-icon-emoji" aria-hidden="true">📤</span>
+      <span class="rail-icon" aria-hidden="true"><img class="ui-icon" src="icons/upload.png" alt=""></span>
       <span class="rail-label">Опубликовать</span>
     </button>
     <button type="button" class="rail-button" id="shareButton" aria-label="Поделиться мемом или отправить другу">
-      <span class="rail-icon rail-icon-emoji" aria-hidden="true">↗️</span>
+      <span class="rail-icon" aria-hidden="true"><img class="ui-icon" src="icons/share.png" alt=""></span>
       <span class="rail-label">Поделиться</span>
     </button>
     <button type="button" class="rail-button" id="downloadButton" aria-label="Скачать текущий мем в PNG">
-      <span class="rail-icon rail-icon-emoji" aria-hidden="true">💾</span>
+      <span class="rail-icon" aria-hidden="true"><img class="ui-icon" src="icons/download.png" alt=""></span>
       <span class="rail-label">PNG</span>
     </button>
     <button type="button" class="rail-button" id="randomButton" aria-label="Случайный seed">
-      <span class="rail-icon rail-icon-emoji" aria-hidden="true">🎲</span>
+      <span class="rail-icon" aria-hidden="true"><img class="ui-icon" src="icons/update.png" alt=""></span>
       <span class="rail-label">Случайный</span>
     </button>
     <button type="button" class="rail-button rail-compact" id="prevButton" aria-label="Предыдущий мем">
-      <span class="rail-icon rail-icon-emoji" aria-hidden="true">▲</span>
+      <span class="rail-icon" aria-hidden="true"><img class="ui-icon" src="icons/up.png" alt=""></span>
       <span class="rail-label">Назад</span>
     </button>
     <button type="button" class="rail-button rail-compact" id="nextButton" aria-label="Следующий мем">
-      <span class="rail-icon rail-icon-emoji" aria-hidden="true">▼</span>
+      <span class="rail-icon" aria-hidden="true"><img class="ui-icon" src="icons/down.png" alt=""></span>
       <span class="rail-label">Дальше</span>
     </button>
   </aside>
@@ -2007,7 +2021,7 @@
         <button type="button" class="dialog-button primary" id="shareCopySeed">Копировать сид-код</button>
         <button type="button" class="dialog-button" id="shareCopyUrl">Копировать ссылку</button>
         <button type="button" class="dialog-button" id="shareNative">Отправить…</button>
-        <button type="button" class="dialog-button" id="shareClose">Закрыть</button>
+        <button type="button" class="dialog-button icon-button" id="shareClose"><img class="ui-icon" src="icons/close.png" alt="" aria-hidden="true">Закрыть</button>
       </div>
     </div>
   </dialog>
@@ -2020,7 +2034,7 @@
       <div id="statsContent"></div>
       <div class="dialog-actions">
         <button type="button" class="dialog-button" id="statsReset">Сбросить статистику</button>
-        <button type="button" class="dialog-button primary" id="statsClose">Закрыть</button>
+        <button type="button" class="dialog-button icon-button" id="statsClose"><img class="ui-icon" src="icons/close.png" alt="" aria-hidden="true">Закрыть</button>
       </div>
     </div>
   </dialog>
@@ -2042,12 +2056,12 @@
       </form>
       <div class="section-head">
         <h3>Мои контакты</h3>
-        <button type="button" class="dialog-button mini-button" id="openInboxFromFriends">📩 Входящие <span class="inline-badge" id="friendsInboxBadge" hidden>0</span></button>
+        <button type="button" class="dialog-button mini-button" id="openInboxFromFriends"><img class="ui-icon" src="icons/inmsg.png" alt="" aria-hidden="true">Входящие <span class="inline-badge" id="friendsInboxBadge" hidden>0</span></button>
       </div>
       <div class="contact-list" id="contactsList"></div>
       <p class="dialog-hint" id="contactsEmpty">Пока нет контактов. Добавьте UID друга выше.</p>
       <div class="dialog-actions">
-        <button type="button" class="dialog-button" id="friendsClose">Закрыть</button>
+        <button type="button" class="dialog-button icon-button" id="friendsClose"><img class="ui-icon" src="icons/close.png" alt="" aria-hidden="true">Закрыть</button>
       </div>
     </div>
   </dialog>
@@ -2060,7 +2074,7 @@
       <p class="dialog-hint" id="inboxEmpty">Пока нет входящих мемов.</p>
       <div class="dialog-actions">
         <button type="button" class="dialog-button" id="inboxRefresh">Обновить</button>
-        <button type="button" class="dialog-button primary" id="inboxClose">Закрыть</button>
+        <button type="button" class="dialog-button icon-button" id="inboxClose"><img class="ui-icon" src="icons/close.png" alt="" aria-hidden="true">Закрыть</button>
       </div>
     </div>
   </dialog>
@@ -2075,7 +2089,7 @@
       <p class="dialog-hint">UTF-8 или Windows-1251. Строки длиннее 30 символов отбрасываются. Файл остаётся в этом браузере, localStorage не используется.</p>
       <div class="dialog-actions">
         <button type="button" class="dialog-button" id="dictReset">Сбросить словарь</button>
-        <button type="button" class="dialog-button primary" id="dictClose">Готово</button>
+        <button type="button" class="dialog-button icon-button" id="dictClose"><img class="ui-icon" src="icons/close.png" alt="" aria-hidden="true">Готово</button>
       </div>
     </div>
   </dialog>
@@ -2084,7 +2098,7 @@
   <section class="comments-sheet" id="commentsSheet" aria-label="Комментарии" hidden>
     <header class="comments-head">
       <h3>💬 Комментарии <span class="comments-total" id="commentsCountLabel">0</span></h3>
-      <button type="button" class="dialog-button mini-button" id="commentsClose" aria-label="Закрыть комментарии">✕</button>
+      <button type="button" class="dialog-button mini-button icon-button" id="commentsClose" aria-label="Закрыть комментарии"><img class="ui-icon" src="icons/close.png" alt="" aria-hidden="true"></button>
     </header>
     <div class="comments-list" id="commentsList"></div>
     <p class="comments-empty" id="commentsEmpty" hidden>Пока нет комментариев. Будьте первым.</p>
@@ -2097,7 +2111,7 @@
   <div class="image-overlay" id="imageOverlay" hidden>
     <p id="overlayHint">Долгое нажатие на картинку → «Сохранить изображение».</p>
     <img id="overlayImage" alt="Сгенерированный мем">
-    <button type="button" class="dialog-button primary" id="overlayClose">Закрыть</button>
+    <button type="button" class="dialog-button icon-button" id="overlayClose"><img class="ui-icon" src="icons/close.png" alt="" aria-hidden="true">Закрыть</button>
   </div>
 </div>
 
@@ -2208,6 +2222,7 @@
   const backgroundModeSelect = document.getElementById("backgroundModeSelect");
   const dictButton = document.getElementById("dictButton");
   const likedFilterButton = document.getElementById("likedFilter");
+  const likedFilterIcon = document.getElementById("likedFilterIcon");
   const emptyState = document.getElementById("emptyState");
   const emptyDisableLiked = document.getElementById("emptyDisableLiked");
   const likeButton = document.getElementById("likeButton");
@@ -4517,6 +4532,7 @@
     likeButton.classList.toggle("liked", liked);
     likeButton.setAttribute("aria-pressed", String(liked));
     likeButton.setAttribute("aria-label", liked ? "Убрать лайк" : "Поставить лайк");
+    setRailIcon(likeButton, liked ? RAIL_ICONS.likeActive : RAIL_ICONS.like);
     likeCount.textContent = liked ? "1" : "0";
     document.title = "Seed #" + shortSeed(currentSeed) + " — Вавилон мемов";
     recordActiveView();
@@ -4544,6 +4560,9 @@
     likedFilterButton.title = onlyLiked
       ? "Показаны только лайкнутые. Нажмите, чтобы показать все."
       : "Показывать только лайкнутые мемы";
+    if (likedFilterIcon) {
+      likedFilterIcon.src = onlyLiked ? "icons/like.png" : "icons/like_empty.png";
+    }
   }
 
   /* ============ TABS / COMMUNITY ============ */
@@ -4638,15 +4657,23 @@
   }
 
   const RAIL_ICONS = Object.freeze({
-    like: "❤️",
-    comment: "💬",
-    share: "↗️",
-    download: "💾",
-    prev: "▲",
-    next: "▼"
+    like: "icons/like_empty.png",
+    likeActive: "icons/like.png",
+    comment: "icons/comments.png",
+    share: "icons/share.png",
+    download: "icons/download.png",
+    prev: "icons/up.png",
+    next: "icons/down.png"
   });
 
-  function makeRailButton(glyph, label, ariaLabel, options) {
+  function setRailIcon(button, src) {
+    const img = button && button.querySelector(".rail-icon img");
+    if (img && src) {
+      img.src = src;
+    }
+  }
+
+  function makeRailButton(src, label, ariaLabel, options) {
     const opts = options && typeof options === "object" ? options : {};
     const button = document.createElement("button");
     button.type = "button";
@@ -4656,12 +4683,13 @@
     }
     button.setAttribute("aria-label", ariaLabel);
     const icon = document.createElement("span");
-    icon.className = "rail-icon" + (opts.emoji ? " rail-icon-emoji" : "");
-    if (opts.emoji) {
-      icon.textContent = glyph;
-    } else {
-      icon.innerHTML = glyph;
-    }
+    icon.className = "rail-icon";
+    const img = document.createElement("img");
+    img.className = "ui-icon";
+    img.src = src;
+    img.alt = "";
+    img.setAttribute("aria-hidden", "true");
+    icon.appendChild(img);
     const text = document.createElement("span");
     text.className = "rail-label";
     text.textContent = label;
@@ -4765,20 +4793,20 @@
     rail.className = "card-rail";
     rail.setAttribute("aria-label", "Действия с находкой #" + id);
 
-    const likeBtn = makeRailButton(RAIL_ICONS.like, "Лайк", "Поставить лайк", { emoji: true });
+    const likeBtn = makeRailButton(RAIL_ICONS.like, "Лайк", "Поставить лайк");
     const likeCount = document.createElement("span");
     likeCount.className = "rail-count";
     likeBtn.appendChild(likeCount);
 
-    const commentBtn = makeRailButton(RAIL_ICONS.comment, "Комменты", "Открыть комментарии", { emoji: true });
+    const commentBtn = makeRailButton(RAIL_ICONS.comment, "Комменты", "Открыть комментарии");
     const commentCount = document.createElement("span");
     commentCount.className = "rail-count";
     commentBtn.appendChild(commentCount);
 
-    const downloadBtn = makeRailButton(RAIL_ICONS.download, "PNG", "Скачать PNG", { emoji: true });
-    const shareBtn = makeRailButton(RAIL_ICONS.share, "Поделиться", "Поделиться находкой", { emoji: true });
-    const prevBtn = makeRailButton(RAIL_ICONS.prev, "Назад", "Предыдущая находка", { emoji: true, compact: true });
-    const nextBtn = makeRailButton(RAIL_ICONS.next, "Дальше", "Следующая находка", { emoji: true, compact: true });
+    const downloadBtn = makeRailButton(RAIL_ICONS.download, "PNG", "Скачать PNG");
+    const shareBtn = makeRailButton(RAIL_ICONS.share, "Поделиться", "Поделиться находкой");
+    const prevBtn = makeRailButton(RAIL_ICONS.prev, "Назад", "Предыдущая находка", { compact: true });
+    const nextBtn = makeRailButton(RAIL_ICONS.next, "Дальше", "Следующая находка", { compact: true });
 
     prevBtn.disabled = cardIndex <= 0;
     nextBtn.disabled = cardIndex >= cardTotal - 1;
@@ -4793,6 +4821,7 @@
       likeBtn.classList.toggle("liked", liked);
       likeBtn.setAttribute("aria-pressed", String(liked));
       likeBtn.setAttribute("aria-label", liked ? "Убрать лайк" : "Поставить лайк");
+      setRailIcon(likeBtn, liked ? RAIL_ICONS.likeActive : RAIL_ICONS.like);
       likeCount.textContent = String(statsCount(data.likes));
     }
 
