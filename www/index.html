@@ -805,6 +805,61 @@
     text-align: center;
   }
 
+  /* ---------- community filters ---------- */
+
+  .community-filters {
+    position: fixed;
+    top: var(--header-h);
+    left: 0;
+    right: 0;
+    z-index: 44;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 calc(8px + var(--safe-right)) 0 calc(8px + var(--safe-left));
+    overflow: hidden;
+    background: var(--header-bg);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .community-filters .segmented {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 32px;
+  }
+
+  .community-filters .segmented button {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 26px;
+    min-height: 26px;
+    padding: 0 4px;
+    overflow: hidden;
+    font-size: 9px;
+    text-overflow: ellipsis;
+  }
+
+  .is-community #communityFeed {
+    top: calc(var(--header-h) + 40px);
+    height: calc(100vh - var(--header-h) - 40px);
+    height: calc(100dvh - var(--header-h) - 40px);
+  }
+
+  @media (max-width: 370px) {
+    .community-filters {
+      gap: 4px;
+      padding-left: calc(5px + var(--safe-left));
+      padding-right: calc(5px + var(--safe-right));
+    }
+
+    .community-filters .segmented button {
+      padding: 0 2px;
+      font-size: 8px;
+      letter-spacing: -0.02em;
+    }
+  }
+
   /* ---------- dialogs ---------- */
 
   dialog {
@@ -1929,6 +1984,19 @@
     </div>
   </header>
 
+  <div class="community-filters" id="communityFilters" role="group" aria-label="Сортировка и период находок" hidden>
+    <div class="segmented" role="radiogroup" aria-label="Сортировка находок">
+      <button type="button" data-community-sort="new" role="radio" aria-checked="true" class="active">Новые</button>
+      <button type="button" data-community-sort="old" role="radio" aria-checked="false">Старые</button>
+      <button type="button" data-community-sort="likes" role="radio" aria-checked="false">По лайкам</button>
+    </div>
+    <div class="segmented" role="radiogroup" aria-label="Период находок">
+      <button type="button" data-community-period="all" role="radio" aria-checked="true" class="active">Всё время</button>
+      <button type="button" data-community-period="week" role="radio" aria-checked="false">7 дней</button>
+      <button type="button" data-community-period="today" role="radio" aria-checked="false">Сегодня</button>
+    </div>
+  </div>
+
   <main class="feed" id="feed" tabindex="0" aria-label="Бесконечная лента мемов"></main>
 
   <main class="feed" id="communityFeed" aria-label="Находки сообщества" hidden></main>
@@ -2221,6 +2289,9 @@
   const tabButtons = Array.from(document.querySelectorAll("[data-tab]"));
   const feed = document.getElementById("feed");
   const communityFeed = document.getElementById("communityFeed");
+  const communityFilters = document.getElementById("communityFilters");
+  const communitySortButtons = Array.from(document.querySelectorAll("[data-community-sort]"));
+  const communityPeriodButtons = Array.from(document.querySelectorAll("[data-community-period]"));
   const toolbar = document.getElementById("toolbar");
   const filtersToggle = document.getElementById("filtersToggle");
   const modeButtons = Array.from(document.querySelectorAll("[data-mode]"));
@@ -2966,17 +3037,50 @@
       return row.id;
     }
 
-    async function fetchCommunityMemes(limit, offset) {
+    async function fetchCommunityMemes(limit, offset, options) {
       const lim = Math.max(1, Math.min(100, Math.floor(Number(limit) || 20)));
       const off = Math.max(0, Math.floor(Number(offset) || 0));
+      const opts = options && typeof options === "object" ? options : {};
+      const sort = opts.sort === "old" || opts.sort === "likes" ? opts.sort : "new";
+      const period = opts.period === "week" || opts.period === "today" ? opts.period : "all";
+      const order = sort === "old"
+        ? "created_at.asc"
+        : (sort === "likes" ? "likes.desc,created_at.desc" : "created_at.desc");
+      const since = period === "today"
+        ? (() => {
+          const now = new Date();
+          return new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+        })()
+        : (period === "week" ? new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString() : "");
 
       if (!remoteEnabled()) {
-        const list = loadCommunityMock();
-        list.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+        let list = loadCommunityMock();
+        if (since) {
+          list = list.filter((item) => {
+            const time = Date.parse(item && item.created_at ? item.created_at : "");
+            return Number.isFinite(time) && time >= Date.parse(since);
+          });
+        }
+        list.sort((a, b) => {
+          if (sort === "likes") {
+            const diff = statsCount(b && b.likes) - statsCount(a && a.likes);
+            if (diff !== 0) {
+              return diff;
+            }
+          }
+          const left = Date.parse(a && a.created_at ? a.created_at : "");
+          const right = Date.parse(b && b.created_at ? b.created_at : "");
+          const leftTime = Number.isFinite(left) ? left : 0;
+          const rightTime = Number.isFinite(right) ? right : 0;
+          return sort === "old" ? leftTime - rightTime : rightTime - leftTime;
+        });
         return list.slice(off, off + lim);
       }
 
-      const url = remoteTableUrl() + "?select=*&order=created_at.desc&limit=" + lim + "&offset=" + off;
+      let url = remoteTableUrl() + "?select=*&order=" + order + "&limit=" + lim + "&offset=" + off;
+      if (since) {
+        url += "&created_at=gte." + encodeURIComponent(since);
+      }
       const response = await fetch(url, { cache: "no-store", headers: restHeaders() });
       if (!response || !response.ok) {
         throw new Error("fetch failed");
@@ -4604,6 +4708,9 @@
   let activeTab = "generator";
   let communityMemes = [];
   let communityLoading = false;
+  let communityRequestId = 0;
+  let communitySort = "new";
+  let communityPeriod = "all";
 
   function updateTabUI() {
     tabButtons.forEach((button) => {
@@ -4622,6 +4729,7 @@
     app.classList.toggle("is-community", communityOpen);
     feed.hidden = communityOpen;
     communityFeed.hidden = !communityOpen;
+    communityFilters.hidden = !communityOpen;
     updateTabUI();
     closeFilters();
 
@@ -4643,24 +4751,83 @@
     }
   }
 
-  async function loadCommunityMemes(force) {
-    if (communityLoading) {
+  function communityEmptyText() {
+    if (communityPeriod === "today") {
+      return "Сегодня пока нет находок. Попробуйте «7 дней» или «Всё время».";
+    }
+    if (communityPeriod === "week") {
+      return "За последние 7 дней пока нет находок. Попробуйте «Всё время».";
+    }
+    return "Пока нет находок. Опубликуйте мем из генератора.";
+  }
+
+  function updateCommunityFilterUI() {
+    communitySortButtons.forEach((button) => {
+      const active = button.dataset.communitySort === communitySort;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-checked", String(active));
+    });
+    communityPeriodButtons.forEach((button) => {
+      const active = button.dataset.communityPeriod === communityPeriod;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-checked", String(active));
+    });
+  }
+
+  function applyCommunityFilters() {
+    communityMemes = [];
+    communityWheelLockUntil = 0;
+    communityFeed.scrollTop = 0;
+    updateCommunityFilterUI();
+    loadCommunityMemes(true);
+  }
+
+  function setCommunitySort(value) {
+    const next = value === "old" || value === "likes" ? value : "new";
+    if (next === communitySort) {
       return;
     }
-    if (!force && communityMemes.length > 0) {
+    communitySort = next;
+    applyCommunityFilters();
+  }
+
+  function setCommunityPeriod(value) {
+    const next = value === "week" || value === "today" ? value : "all";
+    if (next === communityPeriod) {
+      return;
+    }
+    communityPeriod = next;
+    applyCommunityFilters();
+  }
+
+  async function loadCommunityMemes(force) {
+    if (!force && !communityLoading && communityMemes.length > 0) {
       renderCommunityFeed();
       return;
     }
+    const requestId = communityRequestId += 1;
     communityLoading = true;
+    renderCommunityFeed();
     try {
-      const memes = await backendAdapter.fetchCommunityMemes(30, 0);
+      const memes = await backendAdapter.fetchCommunityMemes(30, 0, {
+        sort: communitySort,
+        period: communityPeriod
+      });
+      if (requestId !== communityRequestId) {
+        return;
+      }
       communityMemes = Array.isArray(memes) ? memes : [];
     } catch (error) {
+      if (requestId !== communityRequestId) {
+        return;
+      }
       communityMemes = [];
     } finally {
-      communityLoading = false;
+      if (requestId === communityRequestId) {
+        communityLoading = false;
+        renderCommunityFeed();
+      }
     }
-    renderCommunityFeed();
   }
 
   function normalizeBgMode(value) {
@@ -4760,10 +4927,17 @@
   function renderCommunityFeed() {
     cancelCanvasLoads(communityFeed);
     communityFeed.replaceChildren();
+    if (communityLoading) {
+      const loading = document.createElement("div");
+      loading.className = "community-empty";
+      loading.textContent = "Загрузка находок…";
+      communityFeed.appendChild(loading);
+      return;
+    }
     if (communityMemes.length === 0) {
       const empty = document.createElement("div");
       empty.className = "community-empty";
-      empty.textContent = "Пока нет находок. Опубликуйте мем из генератора.";
+      empty.textContent = communityEmptyText();
       communityFeed.appendChild(empty);
       return;
     }
@@ -5010,18 +5184,18 @@
       if (!id) {
         throw new Error("no id");
       }
-      const url = location.href.split("#")[0] + "#m=" + id;
+      const code = "#m=" + id;
       try {
-        history.replaceState(null, "", "#m=" + id);
+        history.replaceState(null, "", code);
       } catch (error) {
       }
-      const copied = await copyText(url);
+      const copied = await copyText(code);
       const published = Object.assign({ id, created_at: new Date().toISOString() }, payload);
       communityMemes = [published].concat(communityMemes.filter((item) => item && item.id !== id));
       if (activeTab === "community") {
         renderCommunityFeed();
       }
-      showToast(copied ? "Опубликовано #" + id + " · ссылка скопирована" : "Опубликовано #" + id);
+      showToast(copied ? "Опубликовано! Код " + code + " скопирован" : "Опубликовано! Код " + code);
     } catch (error) {
       showToast("Не удалось опубликовать мем");
     } finally {
@@ -6786,6 +6960,14 @@
       button.addEventListener("click", () => switchTab(button.dataset.tab));
     });
 
+    communitySortButtons.forEach((button) => {
+      button.addEventListener("click", () => setCommunitySort(button.dataset.communitySort));
+    });
+
+    communityPeriodButtons.forEach((button) => {
+      button.addEventListener("click", () => setCommunityPeriod(button.dataset.communityPeriod));
+    });
+
     modeButtons.forEach((button) => {
       button.addEventListener("click", () => setMode(button.dataset.mode));
     });
@@ -7263,6 +7445,7 @@
   updateLinesUI();
   updateLikedFilterUI();
   updateTabUI();
+  updateCommunityFilterUI();
   myUidField.value = getDeviceId();
   backgroundModeSelect.value = backgroundMode;
   updateDictInfo();
