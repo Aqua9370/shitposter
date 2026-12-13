@@ -3387,37 +3387,71 @@
       },
       body: JSON.stringify(body && typeof body === "object" ? body : {})
     });
-    if (!response || !response.ok) {
-      return null;
+    if (!response) {
+      return { ok: false, status: 0, payload: null };
     }
-    return response.json().catch(() => null);
+    if (!response.ok) {
+      return { ok: false, status: Number(response.status) || 0, payload: null };
+    }
+    const payload = await response.json().catch(() => null);
+    return { ok: true, status: Number(response.status) || 200, payload };
   }
 
   async function requestAuthSession(force) {
-    const current = authSession || loadAuthSession();
+    const stored = loadAuthSession();
+    const current = authSession || stored;
     if (current && !force && authSessionValid(current)) {
       authSession = current;
       return current;
     }
 
+    const hasSession = Boolean(current);
     const refreshToken = current && current.refresh_token ? current.refresh_token : "";
+    let allowSignup = !hasSession;
     if (refreshToken) {
+      let refreshStatus = 0;
+      let refreshedPayload = null;
+      let refreshNetworkError = false;
       try {
-        const refreshedPayload = await authRequest(
+        const result = await authRequest(
           "/auth/v1/token?grant_type=refresh_token",
           { refresh_token: refreshToken }
         );
+        refreshStatus = result.status;
+        refreshedPayload = result.payload;
+      } catch (error) {
+        refreshNetworkError = true;
+      }
+      if (!refreshNetworkError) {
         const refreshed = authPayloadToSession(refreshedPayload, refreshToken);
         if (refreshed) {
           applyAuthSession(refreshed);
           return refreshed;
         }
-      } catch (error) {
       }
+      if (hasSession) {
+        if (refreshNetworkError || refreshStatus === 0 || refreshStatus === 429 || refreshStatus >= 500) {
+          throw new Error("auth refresh temporarily unavailable");
+        }
+        if (refreshStatus !== 400 && refreshStatus !== 401 && refreshStatus !== 403) {
+          throw new Error("auth refresh failed");
+        }
+        applyAuthSession(null);
+        allowSignup = true;
+      }
+    } else if (hasSession) {
+      throw new Error("auth session cannot be refreshed");
     }
 
-    const createdPayload = await authRequest("/auth/v1/signup", {});
-    const created = authPayloadToSession(createdPayload, "");
+    if (!allowSignup) {
+      throw new Error("auth session unavailable");
+    }
+
+    const createdResult = await authRequest("/auth/v1/signup", {});
+    if (!createdResult.ok) {
+      throw new Error("auth signup failed");
+    }
+    const created = authPayloadToSession(createdResult.payload, "");
     if (!created) {
       throw new Error("auth signup failed");
     }
@@ -3525,7 +3559,7 @@
     return String(value == null ? "" : value).trim().toLowerCase();
   }
 
-  const SAFE_UID_RE = /^[a-z0-9-]{8,64}$/;
+  const SAFE_UID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
   function isSafeUid(value) {
     return SAFE_UID_RE.test(normalizeUid(value));
@@ -3542,9 +3576,11 @@
       uid.indexOf("#m=") !== -1 ||
       uid.indexOf("=") !== -1 ||
       uid.indexOf("/") !== -1 ||
-      /\s/.test(uid) ||
-      uid.length < 8) {
+      /\s/.test(uid)) {
       return "Вставьте UID друга (например f5450b58-...), а не ссылку на мем";
+    }
+    if (!SAFE_UID_RE.test(uid)) {
+      return "Неверный формат UID";
     }
     return "";
   }
@@ -3948,27 +3984,68 @@
       return headers;
     }
 
-    async function restFetch(url, options) {
-      try {
-        await ensureAuthSession();
-      } catch (error) {
+    function currentAccessToken() {
+      if (authSessionValid(authSession) && authSession.access_token) {
+        return authSession.access_token;
       }
+      const stored = loadAuthSession();
+      if (authSessionValid(stored) && stored.access_token) {
+        return stored.access_token;
+      }
+      return "";
+    }
+
+    function currentAuthUid() {
+      const session = authSession || loadAuthSession();
+      return session && session.user_id ? normalizeUid(session.user_id) : "";
+    }
+
+    function networkUnavailableError() {
+      return new Error("Нет связи с сервером, попробуйте позже");
+    }
+
+    async function restFetch(url, options) {
       const requestOptions = Object.assign({}, options || {});
       if (!requestOptions.cache) {
         requestOptions.cache = "no-store";
       }
+      const method = String(requestOptions.method || "GET").toUpperCase();
+      const mutating = method === "POST" || method === "PATCH" || method === "PUT" || method === "DELETE";
+
+      try {
+        await ensureAuthSession();
+      } catch (error) {
+      }
+
+      const usedToken = currentAccessToken();
+      if (mutating && !usedToken) {
+        throw networkUnavailableError();
+      }
+
       requestOptions.headers = restHeaders(requestOptions.headers);
       let response = await fetch(url, requestOptions);
-      if (response && response.status === 401) {
+      if (!response || response.status !== 401) {
+        return response;
+      }
+
+      let retryToken = currentAccessToken();
+      if (!retryToken || retryToken === usedToken) {
         try {
           await ensureAuthSession(true);
         } catch (error) {
         }
-        const retryOptions = Object.assign({}, requestOptions);
-        retryOptions.headers = restHeaders(requestOptions.headers);
-        response = await fetch(url, retryOptions);
+        retryToken = currentAccessToken();
       }
-      return response;
+      if (!retryToken || retryToken === usedToken) {
+        if (mutating) {
+          throw networkUnavailableError();
+        }
+        return response;
+      }
+
+      const retryOptions = Object.assign({}, requestOptions);
+      retryOptions.headers = restHeaders(requestOptions.headers);
+      return fetch(url, retryOptions);
     }
 
     function cloneMeme(row) {
@@ -4050,12 +4127,13 @@
     async function publishMeme(memeData) {
       await ensureAuthSession().catch(() => {
       });
+      const myUid = currentAuthUid();
       const source = memeData && typeof memeData === "object" ? memeData : {};
       const requested = String(source.id == null ? "" : source.id);
       const id = /^[A-Za-z0-9]{6}$/.test(requested) ? requested : makeShortId();
       const row = {
         id,
-        device_id: String(getDeviceId()),
+        device_id: myUid || String(getDeviceId()),
         seed: String(source.seed == null ? "" : source.seed),
         bg_mode: BG_MODES.has(source.bg_mode) ? source.bg_mode : "standard",
         text_mode: TEXT_MODES.has(source.text_mode) ? source.text_mode : "dict",
@@ -4078,6 +4156,10 @@
         list.unshift(row);
         saveCommunityMock(list);
         return finalId;
+      }
+
+      if (!myUid) {
+        throw networkUnavailableError();
       }
 
       const response = await restFetch(remoteTableUrl(), {
@@ -4220,10 +4302,14 @@
     async function postDirectShare(payload) {
       await ensureAuthSession().catch(() => {
       });
+      const myUid = currentAuthUid();
+      if (!myUid) {
+        throw networkUnavailableError();
+      }
       const source = payload && typeof payload === "object" ? payload : {};
       const msgType = source.msg_type === "emoji" ? "emoji" : "meme";
       const row = {
-        from_uid: normalizeUid(getDeviceId()),
+        from_uid: myUid,
         to_uid: normalizeUid(source.to_uid),
         seed: String(source.seed == null ? "" : source.seed),
         bg_mode: BG_MODES.has(source.bg_mode) ? source.bg_mode : "standard",
@@ -4422,10 +4508,11 @@
     async function postComment(payload) {
       await ensureAuthSession().catch(() => {
       });
+      const myUid = currentAuthUid();
       const source = payload && typeof payload === "object" ? payload : {};
       const row = {
         meme_id: String(source.meme_id == null ? "" : source.meme_id).trim(),
-        device_id: String(getDeviceId()),
+        device_id: myUid,
         text: String(source.text == null ? "" : source.text).slice(0, 500)
       };
       if (!row.meme_id || !row.text.trim()) {
@@ -4433,6 +4520,9 @@
       }
       if (!remoteEnabled()) {
         throw new Error("comments require network");
+      }
+      if (!myUid) {
+        throw networkUnavailableError();
       }
 
       const response = await restFetch(remoteTableUrl("comments"), {
@@ -8008,6 +8098,10 @@
     if (!value) {
       return;
     }
+    if (!isSafeUid(value)) {
+      showToast(getContact(value) ? "Неверный формат UID, обновите контакт" : uidValidationMessage(value));
+      return;
+    }
     if (value === getDeviceId()) {
       showToast("Это ваш собственный UID");
       return;
@@ -8293,9 +8387,10 @@
     directShareError.hidden = true;
     const uidError = uidValidationMessage(toUid);
     if (uidError) {
-      directShareError.textContent = uidError;
+      const message = getContact(toUid) ? "Неверный формат UID, обновите контакт" : uidError;
+      directShareError.textContent = message;
       directShareError.hidden = false;
-      showToast(uidError);
+      showToast(message);
       directShareUid.focus();
       return;
     }
@@ -8337,7 +8432,10 @@
       directShareContact.value = "";
       refreshInboxBadge();
     } catch (error) {
-      directShareError.textContent = "Не удалось отправить. Проверьте UID и сеть.";
+      const message = error && error.message === "Нет связи с сервером, попробуйте позже"
+        ? error.message
+        : "Не удалось отправить. Проверьте UID и сеть.";
+      directShareError.textContent = message;
       directShareError.hidden = false;
     } finally {
       directShareBusy = false;
