@@ -4581,6 +4581,10 @@
   let grammarData = null;
   let grammarIndex = null;
   let grammarPromise = null;
+  let grammarPhraseCache = new Map();
+  let grammarRecentFirst = [];
+  const GRAMMAR_RECENT_LIMIT = 64;
+  const GRAMMAR_CACHE_LIMIT = 500;
   let likedSeeds = new Set();
   let likedOrder = [];
   let communityLikedIds = new Set();
@@ -4803,187 +4807,27 @@
 
   const GRAMMAR_GENDER_INDEX = Object.freeze({ m: 0, f: 1, n: 2 });
 
-  const GRAMMAR_TEMPLATES = Object.freeze([
-    {
-      g: "m",
-      top: "НИКОГДА НЕ ДОВЕРЯЙТЕ {ADJ_DAT} {NOUN_DAT} {LOC}",
-      bottom: "ОН КАЖЕТСЯ {ADJ_ABL}, НО ОН {VERB_3S} {NOUN_ACC}"
-    },
-    {
-      g: "f",
-      top: "ПОЧЕМУ {ADJ_NOM} {NOUN_NOM} {VERB_3S}",
-      bottom: "ПРЯМО ПОСРЕДИ {ADJ_GEN} {NOUN_GEN}"
-    },
-    {
-      g: "m",
-      top: "КТО ПУСТИЛ {ADJ_ACC} {NOUN_ACC}",
-      bottom: "БЕЗ {ADJ_GEN} {NOUN_GEN}"
-    },
-    {
-      g: "m",
-      top: "{ADJ_NOM} {NOUN_NOM} СНОВА {VERB_3S}",
-      bottom: "МЫ НЕ ГОТОВЫ К {ADJ_DAT} {NOUN_DAT}"
-    },
-    {
-      g: "f",
-      top: "Я ВИДЕЛ {ADJ_ACC} {NOUN_ACC}",
-      bottom: "ОНА БЫЛА {ADJ_ABL} {NOUN_ABL}"
-    },
-    {
-      g: "n",
-      top: "ЭТО {ADJ_NOM} {NOUN_NOM}",
-      bottom: "ОНО СТАЛО {ADJ_ABL} {NOUN_ABL}"
-    },
-    {
-      g: "m",
-      top: "ГДЕ МОЙ {ADJ_NOM} {NOUN_NOM}",
-      bottom: "ОН УШЁЛ БЕЗ {ADJ_GEN} {NOUN_GEN}"
-    },
-    {
-      g: "f",
-      top: "ВАША {ADJ_NOM} {NOUN_NOM} УЖЕ {VERB_3S}",
-      bottom: "МЫ ЖИВЁМ РАДИ {ADJ_GEN} {NOUN_GEN}"
-    },
-    {
-      g: "m",
-      top: "КТО-ТО УКРАЛ {ADJ_ACC} {NOUN_ACC}",
-      bottom: "ПОЛИЦИЯ ИЩЕТ {ADJ_ACC} {NOUN_ACC}"
-    },
-    {
-      g: "f",
-      top: "СКОРО {ADJ_NOM} {NOUN_NOM} {VERB_3S}",
-      bottom: "ВСЁ ЭТО РАДИ {ADJ_GEN} {NOUN_GEN}"
-    },
-    {
-      g: "n",
-      top: "ПОЧЕМУ {ADJ_NOM} {NOUN_NOM} ТАК {VERB_3S}",
-      bottom: "НИКТО НЕ ДУМАЕТ О {ADJ_LOC} {NOUN_LOC}"
-    },
-    {
-      g: "m",
-      top: "НЕ ТРОГАЙ {ADJ_ACC} {NOUN_ACC}",
-      bottom: "ЭТО {ADJ_NOM} {NOUN_NOM}, А НЕ {ADJ_NOM} {NOUN_NOM}"
-    },
-    {
-      g: "f",
-      top: "ОСТОРОЖНО: {ADJ_NOM} {NOUN_NOM}",
-      bottom: "ОНА МОЖЕТ {VERB_3S} {NOUN_ACC}"
-    },
-    {
-      g: "m",
-      top: "ВОТ ТАК {ADJ_NOM} {NOUN_NOM}",
-      bottom: "ОН ПРОСТО ХОТЕЛ {NOUN_ACC}"
-    },
-    {
-      g: "n",
-      top: "СМОТРИ: {ADJ_NOM} {NOUN_NOM}",
-      bottom: "ЭТО НЕ {ADJ_NOM} {NOUN_NOM}, ЭТО СУДЬБА"
-    },
-    {
-      g: "f",
-      top: "ПОЧЕМУ ВСЕ {VERB_3S} БЕЗ {ADJ_GEN} {NOUN_GEN}",
-      bottom: "ОНА НЕ ВИНОВАТА, ОНА {ADJ_NOM} {NOUN_NOM}"
-    },
-    {
-      g: "m",
-      top: "НАСТОЯЩИЙ {ADJ_NOM} {NOUN_NOM} НЕ {VERB_3S}",
-      bottom: "ОН ПРОСТО ЖДЁТ {ADJ_GEN} {NOUN_GEN}"
-    },
-    {
-      g: "f",
-      top: "ЭТА {ADJ_NOM} {NOUN_NOM} НЕ ДЛЯ ВАС",
-      bottom: "ОНА ДУМАЕТ О {ADJ_LOC} {NOUN_LOC}"
-    },
-    {
-      g: "n",
-      top: "ЧТО ЕСЛИ {ADJ_NOM} {NOUN_NOM} {VERB_3S}",
-      bottom: "МЫ НЕ ГОТОВЫ К {ADJ_DAT} {NOUN_DAT}"
-    },
-    {
-      g: "m",
-      top: "ПОСЛЕ {ADJ_GEN} {NOUN_GEN} ВСЁ ИЗМЕНИЛОСЬ",
-      bottom: "ОН ДУМАЕТ ТОЛЬКО О {ADJ_LOC} {NOUN_LOC}"
-    },
-    {
-      g: "f",
-      top: "ВМЕСТО {ADJ_GEN} {NOUN_GEN} ВЫБЕРИ {NOUN_ACC}",
-      bottom: "ОНА ЗНАЕТ ПРО {ADJ_ACC} {NOUN_ACC}"
-    },
-    {
-      g: "m",
-      top: "НИКТО НЕ ЖДАЛ {ADJ_GEN} {NOUN_GEN}",
-      bottom: "А ОН ВЗЯЛ И {VERB_3S} {NOUN_ACC}"
-    },
-    {
-      g: "f",
-      top: "ПРЯМО НАД {ADJ_ABL} {NOUN_ABL}",
-      bottom: "ОНА ЛЕТИТ К {ADJ_DAT} {NOUN_DAT}"
-    },
-    {
-      g: "n",
-      top: "МЕЖДУ {ADJ_ABL} {NOUN_ABL} И ВАМИ",
-      bottom: "ЭТО НЕ ПРОСТО {ADJ_NOM} {NOUN_NOM}"
-    },
-    {
-      g: "m",
-      top: "БОЙСЯ {ADJ_GEN} {NOUN_GEN}",
-      bottom: "ОН МОЖЕТ {VERB_3S} ВАС"
-    },
-    {
-      g: "f",
-      top: "РЯДОМ С {ADJ_ABL} {NOUN_ABL}",
-      bottom: "ОНА ЖИВЁТ БЕЗ {ADJ_GEN} {NOUN_GEN}"
-    },
-    {
-      g: "n",
-      top: "ВО ВРЕМЯ {ADJ_GEN} {NOUN_GEN}",
-      bottom: "ОНО {VERB_3S} ОЧЕНЬ {ADJ_NOM} {NOUN_NOM}"
-    },
-    {
-      g: "m",
-      top: "СОГЛАСНО {ADJ_DAT} {NOUN_DAT}",
-      bottom: "ОН ИДЁТ ПРОТИВ {ADJ_GEN} {NOUN_GEN}"
-    },
-    {
-      g: "f",
-      top: "БЕЗ {ADJ_GEN} {NOUN_GEN} НЕТ СМЫСЛА",
-      bottom: "ОНА ХОЧЕТ {ADJ_ACC} {NOUN_ACC}"
-    },
-    {
-      g: "m",
-      top: "КТО ЗАКАЗАЛ {ADJ_ACC} {NOUN_ACC}",
-      bottom: "ОН ВЫГЛЯДИТ КАК {ADJ_NOM} {NOUN_NOM}"
-    },
-    {
-      g: "f",
-      top: "ПО ПОВОДУ {ADJ_GEN} {NOUN_GEN}",
-      bottom: "ОНА СТАЛА {ADJ_ABL} {NOUN_ABL}"
-    },
-    {
-      g: "n",
-      top: "НАПРОТИВ {ADJ_GEN} {NOUN_GEN}",
-      bottom: "ЭТО {ADJ_NOM} {NOUN_NOM} ИЛИ НЕТ"
-    },
-    {
-      g: "m",
-      top: "РАДИ {ADJ_GEN} {NOUN_GEN}",
-      bottom: "ОН ГОТОВ НА {ADJ_ACC} {NOUN_ACC}"
-    },
-    {
-      g: "f",
-      top: "ИЗ-ЗА {ADJ_GEN} {NOUN_GEN}",
-      bottom: "ОНА ЖИВЁТ В {ADJ_LOC} {NOUN_LOC}"
-    },
-    {
-      g: "n",
-      top: "БЕЗ {ADJ_GEN} {NOUN_GEN} НИКАК",
-      bottom: "ОНО ДРУЖИТ С {ADJ_ABL} {NOUN_ABL}"
-    },
-    {
-      g: "m",
-      top: "У ВАС ЕСТЬ {ADJ_NOM} {NOUN_NOM}",
-      bottom: "ОН НУЖЕН ДЛЯ {ADJ_GEN} {NOUN_GEN}"
-    }
+  const GRAMMAR_PREPOSITIONS = Object.freeze([
+    Object.freeze({
+      caseIndex: GRAMMAR_CASE_INDEX.LOC,
+      words: Object.freeze(["в", "на", "о", "при"])
+    }),
+    Object.freeze({
+      caseIndex: GRAMMAR_CASE_INDEX.GEN,
+      words: Object.freeze(["без", "возле", "после", "ради", "среди", "из", "для", "против", "мимо"])
+    }),
+    Object.freeze({
+      caseIndex: GRAMMAR_CASE_INDEX.DAT,
+      words: Object.freeze(["к", "по"])
+    }),
+    Object.freeze({
+      caseIndex: GRAMMAR_CASE_INDEX.ACC,
+      words: Object.freeze(["про", "через", "сквозь", "в"])
+    }),
+    Object.freeze({
+      caseIndex: GRAMMAR_CASE_INDEX.ABLT,
+      words: Object.freeze(["с", "над", "под", "перед", "между"])
+    })
   ]);
 
   function isLongTextMode(value) {
@@ -4994,9 +4838,12 @@
     if (!data || typeof data !== "object") {
       return null;
     }
-    const nouns = { m: [], f: [], n: [] };
+    const nouns = { m: [], f: [], n: [], all: [] };
     const adjectives = { m: [], f: [], n: [] };
+    const adverbs = [];
     const verbs = [];
+    const verbsTran = [];
+    const verbsIntr = [];
 
     if (Array.isArray(data.n)) {
       data.n.forEach((item) => {
@@ -5006,7 +4853,7 @@
         const gender = item[0];
         const animacy = item[1];
         const forms = item[2];
-        if (!nouns[gender] || (animacy !== "a" && animacy !== "i")) {
+        if (!nouns[gender] || (animacy !== "anim" && animacy !== "inan")) {
           return;
         }
         if (!Array.isArray(forms) || forms.length !== 6) {
@@ -5016,6 +4863,7 @@
           return;
         }
         nouns[gender].push(item);
+        nouns.all.push(item);
       });
     }
 
@@ -5042,129 +4890,462 @@
       });
     }
 
-    if (Array.isArray(data.v)) {
-      data.v.forEach((item) => {
-        if (!Array.isArray(item) || item.length < 2) {
-          return;
+    if (Array.isArray(data.adv)) {
+      data.adv.forEach((item) => {
+        if (typeof item === "string" && item.length > 0) {
+          adverbs.push(item);
         }
-        if (typeof item[0] !== "string" || typeof item[1] !== "string") {
-          return;
-        }
-        if (item[0].length === 0 || item[1].length === 0) {
-          return;
-        }
-        verbs.push(item);
       });
     }
 
-    return { nouns, adjectives, verbs };
-  }
-
-  function grammarCaseIndex(suffix) {
-    return Object.prototype.hasOwnProperty.call(GRAMMAR_CASE_INDEX, suffix)
-      ? GRAMMAR_CASE_INDEX[suffix]
-      : -1;
-  }
-
-  function grammarPair(gender, caseIndex, randInt, index) {
-    const genders = index.nouns[gender];
-    const adjectives = index.adjectives[gender];
-    if (!genders || !genders.length || !adjectives || !adjectives.length) {
-      return "неизвестно";
+    if (Array.isArray(data.v)) {
+      data.v.forEach((item) => {
+        if (!Array.isArray(item) || item.length < 5) {
+          return;
+        }
+        if (typeof item[0] !== "string" || item[0].length === 0) {
+          return;
+        }
+        if (typeof item[1] !== "string" || item[1].length === 0) {
+          return;
+        }
+        if (!Array.isArray(item[2]) || item[2].length !== 3) {
+          return;
+        }
+        if (item[2].some((form) => typeof form !== "string" || form.length === 0)) {
+          return;
+        }
+        if (item[3] !== null && (typeof item[3] !== "string" || item[3].length === 0)) {
+          return;
+        }
+        if (item[4] !== "tran" && item[4] !== "intr") {
+          return;
+        }
+        verbs.push(item);
+        if (item[4] === "tran") {
+          verbsTran.push(item);
+        } else {
+          verbsIntr.push(item);
+        }
+      });
     }
-    const noun = genders[randInt(0, genders.length - 1)];
-    const adjective = adjectives[randInt(0, adjectives.length - 1)];
+
+    return { nouns, adjectives, adverbs, verbs, verbsTran, verbsIntr };
+  }
+
+  function grammarRootKey(word) {
+    const clean = String(word == null ? "" : word)
+      .toLowerCase()
+      .replace(/[^а-яё]/g, "");
+    if (!clean) {
+      return "";
+    }
+    return clean.length >= 4 ? clean.slice(0, 3) : clean;
+  }
+
+  function grammarReserve(used, word) {
+    const key = grammarRootKey(word);
+    if (!key || used.has(key)) {
+      return false;
+    }
+    used.add(key);
+    return true;
+  }
+
+  function grammarPick(list, randInt) {
+    if (!Array.isArray(list) || list.length === 0) {
+      return null;
+    }
+    return list[randInt(0, list.length - 1)];
+  }
+
+  function grammarNP(index, randInt, caseIndex, allowAdj, used) {
+    if (!index || !Array.isArray(index.nouns.all) || index.nouns.all.length === 0) {
+      return null;
+    }
+    let noun = null;
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const candidate = index.nouns.all[randInt(0, index.nouns.all.length - 1)];
+      if (grammarReserve(used, candidate[2][0])) {
+        noun = candidate;
+        break;
+      }
+    }
+    if (!noun) {
+      return null;
+    }
+
+    const gender = noun[0];
     const genderIndex = GRAMMAR_GENDER_INDEX[gender];
-    let adjectiveForm;
-    if (gender === "m" && caseIndex === 3) {
-      adjectiveForm = noun[1] === "a" ? adjective[3] : adjective[0][3];
+    let adjectiveForm = null;
+    if (
+      allowAdj &&
+      index.adjectives[gender] &&
+      index.adjectives[gender].length > 0 &&
+      randInt(1, 100) <= 65
+    ) {
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        const adjective = index.adjectives[gender][randInt(0, index.adjectives[gender].length - 1)];
+        if (!grammarReserve(used, adjective[0][0])) {
+          continue;
+        }
+        if (gender === "m" && caseIndex === GRAMMAR_CASE_INDEX.ACC) {
+          adjectiveForm = noun[1] === "anim" ? adjective[3] : adjective[0][3];
+        } else {
+          adjectiveForm = adjective[genderIndex][caseIndex];
+        }
+        break;
+      }
+    }
+
+    const nounForm = noun[2][caseIndex];
+    const text = adjectiveForm ? adjectiveForm + " " + nounForm : nounForm;
+    return {
+      text,
+      gender,
+      first: (adjectiveForm || nounForm).split(" ")[0]
+    };
+  }
+
+  function grammarPrepositionWord(preposition, nextWord) {
+    const lower = String(nextWord == null ? "" : nextWord).toLowerCase();
+    if (preposition === "о" && /^[аеёиоуэюя]/.test(lower)) {
+      return "об";
+    }
+    if (
+      (preposition === "с" || preposition === "к" || preposition === "под" ||
+        preposition === "над" || preposition === "перед") &&
+      /^мн/.test(lower)
+    ) {
+      return preposition + "о";
+    }
+    if (preposition === "с" && /^[сз][бвгджзклмнпрстфхцчшщ]/.test(lower)) {
+      return "со";
+    }
+    if (preposition === "в" && /^(вс|мн)/.test(lower)) {
+      return "во";
+    }
+    if (preposition === "из" && /^(вс|мн)/.test(lower)) {
+      return "изо";
+    }
+    if (preposition === "к" && /^вс/.test(lower)) {
+      return "ко";
+    }
+    return preposition;
+  }
+
+  function grammarPP(index, randInt, used) {
+    const group = grammarPick(GRAMMAR_PREPOSITIONS, randInt);
+    if (!group) {
+      return null;
+    }
+    const preposition = group.words[randInt(0, group.words.length - 1)];
+    const np = grammarNP(index, randInt, group.caseIndex, true, used);
+    if (!np) {
+      return null;
+    }
+    const prepositionWord = grammarPrepositionWord(preposition, np.first);
+    return {
+      text: prepositionWord + " " + np.text,
+      first: prepositionWord
+    };
+  }
+
+  function grammarAdverb(index, randInt, used) {
+    if (!Array.isArray(index.adverbs) || index.adverbs.length === 0) {
+      return null;
+    }
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const word = index.adverbs[randInt(0, index.adverbs.length - 1)];
+      if (grammarReserve(used, word)) {
+        return word;
+      }
+    }
+    return null;
+  }
+
+  function grammarVerb(index, randInt, management, used) {
+    let pool = index.verbs;
+    if (management === "tran" && index.verbsTran.length > 0) {
+      pool = index.verbsTran;
+    } else if (management === "intr" && index.verbsIntr.length > 0) {
+      pool = index.verbsIntr;
+    }
+    if (!Array.isArray(pool) || pool.length === 0) {
+      return null;
+    }
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const verb = pool[randInt(0, pool.length - 1)];
+      if (grammarReserve(used, verb[0])) {
+        return verb;
+      }
+    }
+    return null;
+  }
+
+  function grammarVerbWord(verb, past, gender) {
+    if (past) {
+      return verb[2][GRAMMAR_GENDER_INDEX[gender]];
+    }
+    return verb[1];
+  }
+
+  function grammarStructureSubjectVerbTail(index, randInt, used) {
+    const subject = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.NOM, true, used);
+    if (!subject) {
+      return null;
+    }
+    const verb = grammarVerb(index, randInt, null, used);
+    if (!verb) {
+      return null;
+    }
+    const past = randInt(1, 100) <= 55;
+    const verbWord = grammarVerbWord(verb, past, subject.gender);
+    const adverb = randInt(1, 100) <= 35 ? grammarAdverb(index, randInt, used) : null;
+    const tail = verb[4] === "tran"
+      ? grammarNP(index, randInt, GRAMMAR_CASE_INDEX.ACC, true, used)
+      : grammarPP(index, randInt, used);
+    if (!tail) {
+      return null;
+    }
+    return subject.text + (adverb ? " " + adverb : "") + " " + verbWord + " " + tail.text;
+  }
+
+  function grammarStructureInfinitive(index, randInt, used) {
+    const adverb = randInt(1, 100) <= 35 ? grammarAdverb(index, randInt, used) : null;
+    const verb = grammarVerb(index, randInt, null, used);
+    if (!verb) {
+      return null;
+    }
+    const imperative = Boolean(verb[3]) && randInt(1, 100) <= 55;
+    const verbWord = imperative ? verb[3] : verb[0];
+    const parts = [];
+    if (adverb) {
+      parts.push(adverb);
+    }
+    parts.push(verbWord);
+
+    if (verb[4] === "tran") {
+      const object = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.ACC, true, used);
+      if (!object) {
+        return null;
+      }
+      parts.push(object.text);
+      if (randInt(1, 100) <= 45) {
+        const pp = grammarPP(index, randInt, used);
+        if (pp) {
+          parts.push(pp.text);
+        }
+      }
     } else {
-      adjectiveForm = adjective[genderIndex][caseIndex];
+      const pp = grammarPP(index, randInt, used);
+      if (!pp) {
+        return null;
+      }
+      parts.push(pp.text);
     }
-    return adjectiveForm + " " + noun[2][caseIndex];
+    return parts.join(" ");
   }
 
-  function grammarAdjective(gender, caseIndex, randInt, index) {
-    const adjectives = index.adjectives[gender];
-    if (!adjectives || !adjectives.length) {
-      return "неизвестно";
+  function grammarStructureBarePair(index, randInt, used) {
+    const subject = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.NOM, true, used);
+    if (!subject) {
+      return null;
     }
-    const adjective = adjectives[randInt(0, adjectives.length - 1)];
-    const genderIndex = GRAMMAR_GENDER_INDEX[gender];
-    if (gender === "m" && caseIndex === 3) {
-      return adjective[0][3];
+    const pp = grammarPP(index, randInt, used);
+    if (!pp) {
+      return null;
     }
-    return adjective[genderIndex][caseIndex];
+    return subject.text + " " + pp.text;
   }
 
-  function grammarNoun(gender, caseIndex, randInt, index) {
-    const nouns = index.nouns[gender];
-    if (!nouns || !nouns.length) {
-      return "неизвестно";
+  function grammarStructureInverted(index, randInt, used) {
+    const subject = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.NOM, true, used);
+    if (!subject) {
+      return null;
     }
-    const noun = nouns[randInt(0, nouns.length - 1)];
-    return noun[2][caseIndex];
+    const pp = grammarPP(index, randInt, used);
+    if (!pp) {
+      return null;
+    }
+    const verb = grammarVerb(index, randInt, "intr", used);
+    if (!verb) {
+      return null;
+    }
+    const past = randInt(1, 100) <= 60;
+    const verbWord = grammarVerbWord(verb, past, subject.gender);
+    const adverb = randInt(1, 100) <= 35 ? grammarAdverb(index, randInt, used) : null;
+    return pp.text + (adverb ? " " + adverb : "") + " " + verbWord + " " + subject.text;
   }
 
-  function resolveGrammarLine(template, gender, randInt, index) {
-    let line = String(template == null ? "" : template);
-    line = line.replace(/\{ADJ_([A-Z]+)\}\s+\{NOUN_([A-Z]+)\}/g, (match, adjectiveSuffix, nounSuffix) => {
-      const caseIndex = grammarCaseIndex(nounSuffix);
-      if (caseIndex === -1) {
-        return match;
+  function grammarStructureInstrumental(index, randInt, used) {
+    const subject = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.NOM, true, used);
+    if (!subject) {
+      return null;
+    }
+    const withPreposition = randInt(1, 100) <= 50;
+    const verb = grammarVerb(index, randInt, withPreposition ? null : "intr", used);
+    if (!verb) {
+      return null;
+    }
+    const past = randInt(1, 100) <= 55;
+    const verbWord = grammarVerbWord(verb, past, subject.gender);
+    const instrument = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.ABLT, true, used);
+    if (!instrument) {
+      return null;
+    }
+    let preposition = "";
+    if (withPreposition) {
+      preposition = grammarPrepositionWord("с", instrument.first) + " ";
+    }
+    return subject.text + " " + verbWord + " " + preposition + instrument.text;
+  }
+
+  function grammarStructureConjunction(index, randInt, used) {
+    if (randInt(1, 100) <= 50) {
+      const adverb = grammarAdverb(index, randInt, used);
+      if (!adverb) {
+        return null;
       }
-      return grammarPair(gender, caseIndex, randInt, index);
-    });
-    line = line.replace(/\{NOUN_([A-Z]+)\}/g, (match, nounSuffix) => {
-      const caseIndex = grammarCaseIndex(nounSuffix);
-      if (caseIndex === -1) {
-        return match;
+      const pp = grammarPP(index, randInt, used);
+      if (!pp) {
+        return null;
       }
-      return grammarNoun(gender, caseIndex, randInt, index);
-    });
-    line = line.replace(/\{ADJ_([A-Z]+)\}/g, (match, adjectiveSuffix) => {
-      const caseIndex = grammarCaseIndex(adjectiveSuffix);
-      if (caseIndex === -1) {
-        return match;
+      return adverb + " " + pp.text;
+    }
+
+    const first = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.NOM, true, used);
+    if (!first) {
+      return null;
+    }
+    const conjunction = ["и", "но", "пока", "когда"][randInt(0, 3)];
+    const second = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.NOM, true, used);
+    if (!second) {
+      return null;
+    }
+    const verb = grammarVerb(index, randInt, "intr", used);
+    if (!verb) {
+      return null;
+    }
+    const past = randInt(1, 100) <= 55;
+    const verbWord = grammarVerbWord(verb, past, second.gender);
+    return first.text + ", " + conjunction + " " + second.text + " " + verbWord;
+  }
+
+  const GRAMMAR_STRUCTURES = Object.freeze([
+    grammarStructureSubjectVerbTail,
+    grammarStructureInfinitive,
+    grammarStructureBarePair,
+    grammarStructureInverted,
+    grammarStructureInstrumental,
+    grammarStructureConjunction
+  ]);
+
+  function grammarBuildLine(structureIndex, index, randInt, used) {
+    const builder = GRAMMAR_STRUCTURES[structureIndex];
+    return builder ? builder(index, randInt, used) : null;
+  }
+
+  function grammarGenerateLine(index, randInt, used, structureChoices, forbiddenFirst) {
+    let best = null;
+    for (let attempt = 0; attempt < 32; attempt += 1) {
+      const local = new Set(used);
+      const structureIndex = structureChoices[randInt(0, structureChoices.length - 1)];
+      const text = grammarBuildLine(structureIndex, index, randInt, local);
+      if (!text) {
+        continue;
       }
-      return grammarAdjective(gender, caseIndex, randInt, index);
-    });
-    line = line.replace(/\{VERB_3S\}/g, () => {
-      const verbs = index.verbs;
-      return verbs[randInt(0, verbs.length - 1)][1];
-    });
-    line = line.replace(/\{LOC\}/g, () => "В " + grammarPair(gender, 5, randInt, index));
-    return line.replace(/\s+/g, " ").trim();
+      const clean = text.replace(/\s+/g, " ").trim();
+      if (!clean) {
+        continue;
+      }
+      const first = clean.split(" ")[0];
+      if (forbiddenFirst && first === forbiddenFirst) {
+        continue;
+      }
+      if (clean.length < 14 || clean.length > 46) {
+        if (!best || Math.abs(clean.length - 30) < Math.abs(best.text.length - 30)) {
+          best = { text: clean, used: local };
+        }
+        continue;
+      }
+      return { text: clean, used: local };
+    }
+    return best;
   }
 
   function grammarPhrasePair(seedString) {
+    const cacheKey = String(seedString);
+    const cached = grammarPhraseCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
     const index = grammarIndex;
     const fallback = () => ({
       top: dictionaryLine(seedString, 0x6772616d),
       bottom: dictionaryLine(seedString, 0x6772626d)
     });
-    if (!index || index.verbs.length === 0) {
-      return fallback();
-    }
-    if (!["m", "f", "n"].every((gender) => (
-      index.nouns[gender].length > 0 && index.adjectives[gender].length > 0
-    ))) {
+    if (
+      !index ||
+      index.verbs.length === 0 ||
+      index.adverbs.length === 0 ||
+      index.nouns.all.length === 0 ||
+      index.adjectives.m.length === 0
+    ) {
       return fallback();
     }
 
-    const randInt = createRandInt(seedString, 0x70616465);
-    let result = null;
-    for (let attempt = 0; attempt < 10; attempt += 1) {
-      const template = GRAMMAR_TEMPLATES[randInt(0, GRAMMAR_TEMPLATES.length - 1)];
-      const gender = template.g;
-      const top = resolveGrammarLine(template.top, gender, randInt, index);
-      const bottom = resolveGrammarLine(template.bottom, gender, randInt, index);
-      result = { top, bottom };
-      if (top.length >= 18 && top.length <= 48 && bottom.length >= 18 && bottom.length <= 48) {
+    const topChoices = [0, 1, 2, 4, 5];
+    const bottomChoices = [0, 1, 2, 3, 4, 5];
+    let pair = null;
+    let first = "";
+    for (let attempt = 0; attempt < 24; attempt += 1) {
+      const attemptSeed = attempt === 0
+        ? seedString
+        : String(seedString) + "|grammar|" + attempt;
+      const randInt = createRandInt(attemptSeed, 0x70616465);
+      const top = grammarGenerateLine(index, randInt, new Set(), topChoices, null);
+      if (!top) {
+        continue;
+      }
+      const candidateFirst = top.text.split(" ")[0];
+      if (grammarRecentFirst.includes(candidateFirst)) {
+        continue;
+      }
+      const bottom = grammarGenerateLine(
+        index,
+        randInt,
+        top.used,
+        bottomChoices,
+        candidateFirst
+      );
+      if (!bottom) {
+        continue;
+      }
+      first = candidateFirst;
+      pair = { top: top.text, bottom: bottom.text };
+      break;
+    }
+
+    if (!pair) {
+      pair = fallback();
+      first = pair.top.split(" ")[0];
+    }
+
+    grammarRecentFirst.push(first);
+    while (grammarRecentFirst.length > GRAMMAR_RECENT_LIMIT) {
+      grammarRecentFirst.shift();
+    }
+    grammarPhraseCache.set(cacheKey, pair);
+    while (grammarPhraseCache.size > GRAMMAR_CACHE_LIMIT) {
+      const oldest = grammarPhraseCache.keys().next();
+      if (oldest.done) {
         break;
       }
+      grammarPhraseCache.delete(oldest.value);
     }
-    return result || fallback();
+    return pair;
   }
 
   function tatoebaPhrasePair(seedString) {
