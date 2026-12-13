@@ -3049,6 +3049,8 @@
   const STORAGE_COMMUNITY = "babylon.community.v1";
   const STORAGE_COMMUNITY_LIKES = "babylon.communityLikes.v1";
   const STORAGE_CONTACTS = "babel_contacts";
+  const STORAGE_SUPA_SESSION = "babel_supa_session";
+  const AUTH_EXPIRY_MARGIN_SEC = 60;
   const LEGACY_DICT_KEY = "babylonMemeDictionary.v1";
 
   const BG_MODES = new Set(["standard", "online", "collage"]);
@@ -3296,6 +3298,146 @@
     };
   })();
 
+  /* ============ SUPABASE AUTH (ANONYMOUS) ============ */
+
+  let authSession = loadAuthSession();
+  let authInFlight = null;
+
+  function loadAuthSession() {
+    const raw = safeStorage.get(STORAGE_SUPA_SESSION);
+    if (!raw) {
+      return null;
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") {
+        return null;
+      }
+      const accessToken = String(parsed.access_token == null ? "" : parsed.access_token);
+      const refreshToken = String(parsed.refresh_token == null ? "" : parsed.refresh_token);
+      const userId = String(parsed.user_id == null ? "" : parsed.user_id).trim().toLowerCase();
+      const expiresAt = Number(parsed.expires_at) || 0;
+      if (!accessToken || !userId) {
+        return null;
+      }
+      return {
+        access_token: accessToken,
+        refresh_token: refreshToken,
+        user_id: userId,
+        expires_at: expiresAt
+      };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function authSessionValid(session) {
+    if (!session || !session.access_token || !session.expires_at) {
+      return false;
+    }
+    return session.expires_at - AUTH_EXPIRY_MARGIN_SEC > (Date.now() / 1000);
+  }
+
+  function authPayloadToSession(payload, fallbackRefreshToken) {
+    const source = payload && typeof payload === "object" ? payload : {};
+    const accessToken = String(source.access_token == null ? "" : source.access_token);
+    const refreshToken = String(source.refresh_token == null ? "" : source.refresh_token) ||
+      String(fallbackRefreshToken == null ? "" : fallbackRefreshToken);
+    const userId = source.user && source.user.id ? String(source.user.id) : "";
+    const expiresAt = Number(source.expires_at) ||
+      (Math.floor(Date.now() / 1000) + (Number(source.expires_in) || 3600));
+    if (!accessToken || !userId) {
+      return null;
+    }
+    return {
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      user_id: userId.trim().toLowerCase(),
+      expires_at: expiresAt
+    };
+  }
+
+  function syncMyUidDisplay() {
+    if (!messagesMyUid) {
+      return;
+    }
+    const uid = getDeviceId();
+    if (uid && messagesMyUid.value !== uid && messagesPage && !messagesPage.hidden) {
+      messagesMyUid.value = uid;
+    }
+  }
+
+  function applyAuthSession(session) {
+    authSession = session || null;
+    if (authSession) {
+      safeStorage.set(STORAGE_SUPA_SESSION, JSON.stringify(authSession));
+    } else {
+      safeStorage.remove(STORAGE_SUPA_SESSION);
+    }
+    syncMyUidDisplay();
+  }
+
+  async function authRequest(path, body) {
+    const root = String(SUPABASE_URL).trim().replace(/\/+$/, "");
+    const response = await fetch(root + path, {
+      method: "POST",
+      headers: {
+        "apikey": SUPABASE_ANON_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(body && typeof body === "object" ? body : {})
+    });
+    if (!response || !response.ok) {
+      return null;
+    }
+    return response.json().catch(() => null);
+  }
+
+  async function requestAuthSession(force) {
+    const current = authSession || loadAuthSession();
+    if (current && !force && authSessionValid(current)) {
+      authSession = current;
+      return current;
+    }
+
+    const refreshToken = current && current.refresh_token ? current.refresh_token : "";
+    if (refreshToken) {
+      try {
+        const refreshedPayload = await authRequest(
+          "/auth/v1/token?grant_type=refresh_token",
+          { refresh_token: refreshToken }
+        );
+        const refreshed = authPayloadToSession(refreshedPayload, refreshToken);
+        if (refreshed) {
+          applyAuthSession(refreshed);
+          return refreshed;
+        }
+      } catch (error) {
+      }
+    }
+
+    const createdPayload = await authRequest("/auth/v1/signup", {});
+    const created = authPayloadToSession(createdPayload, "");
+    if (!created) {
+      throw new Error("auth signup failed");
+    }
+    applyAuthSession(created);
+    return created;
+  }
+
+  function ensureAuthSession(force) {
+    if (!force && authSessionValid(authSession)) {
+      return Promise.resolve(authSession);
+    }
+    if (authInFlight) {
+      return authInFlight;
+    }
+    authInFlight = requestAuthSession(Boolean(force)).finally(() => {
+      authInFlight = null;
+    });
+    return authInFlight;
+  }
+
   /* ============ IDENTITY / IDS ============ */
 
   /*
@@ -3363,6 +3505,9 @@
   }
 
   function getDeviceId() {
+    if (authSession && authSession.user_id) {
+      return authSession.user_id;
+    }
     const stored = safeStorage.get(STORAGE_DEVICE_ID);
     const normalized = String(stored == null ? "" : stored).trim().toLowerCase();
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(normalized)) {
@@ -3782,19 +3927,48 @@
     }
 
     function restHeaders(extra) {
-      const headers = {
-        "apikey": SUPABASE_ANON_KEY,
-        "Content-Type": "application/json"
-      };
-      if (String(SUPABASE_ANON_KEY).indexOf("eyJ") === 0) {
-        headers["Authorization"] = "Bearer " + SUPABASE_ANON_KEY;
-      }
+      const headers = {};
       if (extra && typeof extra === "object") {
         Object.keys(extra).forEach((key) => {
           headers[key] = extra[key];
         });
       }
+      headers["apikey"] = SUPABASE_ANON_KEY;
+      if (!headers["Content-Type"]) {
+        headers["Content-Type"] = "application/json";
+      }
+      const session = authSessionValid(authSession) ? authSession : (authSession || loadAuthSession());
+      if (session && session.access_token) {
+        headers["Authorization"] = "Bearer " + session.access_token;
+      } else if (String(SUPABASE_ANON_KEY).indexOf("eyJ") === 0) {
+        headers["Authorization"] = "Bearer " + SUPABASE_ANON_KEY;
+      } else if (headers["Authorization"]) {
+        delete headers["Authorization"];
+      }
       return headers;
+    }
+
+    async function restFetch(url, options) {
+      try {
+        await ensureAuthSession();
+      } catch (error) {
+      }
+      const requestOptions = Object.assign({}, options || {});
+      if (!requestOptions.cache) {
+        requestOptions.cache = "no-store";
+      }
+      requestOptions.headers = restHeaders(requestOptions.headers);
+      let response = await fetch(url, requestOptions);
+      if (response && response.status === 401) {
+        try {
+          await ensureAuthSession(true);
+        } catch (error) {
+        }
+        const retryOptions = Object.assign({}, requestOptions);
+        retryOptions.headers = restHeaders(requestOptions.headers);
+        response = await fetch(url, retryOptions);
+      }
+      return response;
     }
 
     function cloneMeme(row) {
@@ -3874,12 +4048,14 @@
     }
 
     async function publishMeme(memeData) {
+      await ensureAuthSession().catch(() => {
+      });
       const source = memeData && typeof memeData === "object" ? memeData : {};
       const requested = String(source.id == null ? "" : source.id);
       const id = /^[A-Za-z0-9]{6}$/.test(requested) ? requested : makeShortId();
       const row = {
         id,
-        device_id: String(source.device_id || getDeviceId()),
+        device_id: String(getDeviceId()),
         seed: String(source.seed == null ? "" : source.seed),
         bg_mode: BG_MODES.has(source.bg_mode) ? source.bg_mode : "standard",
         text_mode: TEXT_MODES.has(source.text_mode) ? source.text_mode : "dict",
@@ -3904,7 +4080,7 @@
         return finalId;
       }
 
-      const response = await fetch(remoteTableUrl(), {
+      const response = await restFetch(remoteTableUrl(), {
         method: "POST",
         headers: restHeaders({ "Prefer": "return=representation" }),
         body: JSON.stringify([row])
@@ -3963,7 +4139,7 @@
       if (since) {
         url += "&created_at=gte." + encodeURIComponent(since);
       }
-      const response = await fetch(url, { cache: "no-store", headers: restHeaders() });
+      const response = await restFetch(url);
       if (!response || !response.ok) {
         throw new Error("fetch failed");
       }
@@ -3983,7 +4159,7 @@
       }
 
       const url = remoteTableUrl() + "?select=*&id=eq." + encodeURIComponent(id) + "&limit=1";
-      const response = await fetch(url, { cache: "no-store", headers: restHeaders() });
+      const response = await restFetch(url);
       if (!response || !response.ok) {
         return null;
       }
@@ -4030,7 +4206,7 @@
         return true;
       }
 
-      const response = await fetch(remoteTableUrl() + "?id=eq." + encodeURIComponent(memeId), {
+      const response = await restFetch(remoteTableUrl() + "?id=eq." + encodeURIComponent(memeId), {
         method: "PATCH",
         headers: restHeaders({ "Prefer": "return=representation" }),
         body: JSON.stringify(body)
@@ -4042,10 +4218,12 @@
     }
 
     async function postDirectShare(payload) {
+      await ensureAuthSession().catch(() => {
+      });
       const source = payload && typeof payload === "object" ? payload : {};
       const msgType = source.msg_type === "emoji" ? "emoji" : "meme";
       const row = {
-        from_uid: normalizeUid(source.from_uid || getDeviceId()),
+        from_uid: normalizeUid(getDeviceId()),
         to_uid: normalizeUid(source.to_uid),
         seed: String(source.seed == null ? "" : source.seed),
         bg_mode: BG_MODES.has(source.bg_mode) ? source.bg_mode : "standard",
@@ -4077,7 +4255,7 @@
         throw new Error("direct shares require network");
       }
 
-      const response = await fetch(remoteTableUrl("direct_shares"), {
+      const response = await restFetch(remoteTableUrl("direct_shares"), {
         method: "POST",
         headers: restHeaders({ "Prefer": "return=representation" }),
         body: JSON.stringify([row])
@@ -4104,7 +4282,7 @@
       const url = remoteTableUrl("direct_shares") +
         "?select=*&to_uid=eq." + encodeURIComponent(toUid) +
         "&order=created_at.desc&limit=" + lim;
-      const response = await fetch(url, { cache: "no-store", headers: restHeaders() });
+      const response = await restFetch(url);
       if (!response || !response.ok) {
         throw new Error("inbox fetch failed");
       }
@@ -4124,7 +4302,7 @@
       const url = remoteTableUrl("direct_shares") +
         "?select=*&from_uid=eq." + encodeURIComponent(fromUid) +
         "&order=created_at.desc&limit=" + lim;
-      const response = await fetch(url, { cache: "no-store", headers: restHeaders() });
+      const response = await restFetch(url);
       if (!response || !response.ok) {
         throw new Error("sent fetch failed");
       }
@@ -4146,7 +4324,7 @@
       const url = remoteTableUrl("direct_shares") +
         "?select=*&or=" + encodeURIComponent(filter) +
         "&order=created_at.asc&limit=" + lim;
-      const response = await fetch(url, { cache: "no-store", headers: restHeaders() });
+      const response = await restFetch(url);
       if (!response || !response.ok) {
         throw new Error("conversation fetch failed");
       }
@@ -4165,7 +4343,7 @@
       const url = remoteTableUrl("direct_shares") +
         "?select=id&to_uid=eq." + encodeURIComponent(toUid) +
         "&is_read=eq.false&limit=1000";
-      const response = await fetch(url, { cache: "no-store", headers: restHeaders() });
+      const response = await restFetch(url);
       if (!response || !response.ok) {
         return 0;
       }
@@ -4178,7 +4356,7 @@
       if (!shareId || !remoteEnabled()) {
         return false;
       }
-      const response = await fetch(remoteTableUrl("direct_shares") + "?id=eq." + encodeURIComponent(shareId), {
+      const response = await restFetch(remoteTableUrl("direct_shares") + "?id=eq." + encodeURIComponent(shareId), {
         method: "PATCH",
         headers: restHeaders({ "Prefer": "return=minimal" }),
         body: JSON.stringify({ is_read: true })
@@ -4187,6 +4365,8 @@
     }
 
     async function markConversationRead(peerUid) {
+      await ensureAuthSession().catch(() => {
+      });
       const mine = normalizeUid(getDeviceId());
       const peer = normalizeUid(peerUid);
       if (!mine || !peer || !remoteEnabled()) {
@@ -4199,7 +4379,7 @@
         "?to_uid=eq." + encodeURIComponent(mine) +
         "&from_uid=eq." + encodeURIComponent(peer) +
         "&is_read=eq.false";
-      const response = await fetch(url, {
+      const response = await restFetch(url, {
         method: "PATCH",
         headers: restHeaders({ "Prefer": "return=minimal" }),
         body: JSON.stringify({ is_read: true })
@@ -4212,7 +4392,7 @@
       if (!shareId || !remoteEnabled()) {
         return false;
       }
-      const response = await fetch(remoteTableUrl("direct_shares") + "?id=eq." + encodeURIComponent(shareId), {
+      const response = await restFetch(remoteTableUrl("direct_shares") + "?id=eq." + encodeURIComponent(shareId), {
         method: "PATCH",
         headers: restHeaders({ "Prefer": "return=minimal" }),
         body: JSON.stringify({ reaction_emoji: String(emoji == null ? "" : emoji).slice(0, 24) })
@@ -4231,7 +4411,7 @@
       const url = remoteTableUrl("comments") +
         "?select=*&meme_id=eq." + encodeURIComponent(id) +
         "&order=created_at.desc&limit=100";
-      const response = await fetch(url, { cache: "no-store", headers: restHeaders() });
+      const response = await restFetch(url);
       if (!response || !response.ok) {
         throw new Error("comments fetch failed");
       }
@@ -4240,10 +4420,12 @@
     }
 
     async function postComment(payload) {
+      await ensureAuthSession().catch(() => {
+      });
       const source = payload && typeof payload === "object" ? payload : {};
       const row = {
         meme_id: String(source.meme_id == null ? "" : source.meme_id).trim(),
-        device_id: String(source.device_id || getDeviceId()),
+        device_id: String(getDeviceId()),
         text: String(source.text == null ? "" : source.text).slice(0, 500)
       };
       if (!row.meme_id || !row.text.trim()) {
@@ -4253,7 +4435,7 @@
         throw new Error("comments require network");
       }
 
-      const response = await fetch(remoteTableUrl("comments"), {
+      const response = await restFetch(remoteTableUrl("comments"), {
         method: "POST",
         headers: restHeaders({ "Prefer": "return=representation" }),
         body: JSON.stringify([row])
@@ -4316,6 +4498,8 @@
   let cards = [];
   let activeIndex = 0;
   let currentSeed = "";
+  let feedSeeds = new Map();
+  let feedStartIndex = 0;
   let emptyMode = false;
   let renderQueue = [];
   let renderFrame = 0;
@@ -4413,6 +4597,44 @@
     } catch (error) {
       return (BigInt(Date.now()) * 1000003n + BigInt(Math.floor(Math.random() * 1000000000))).toString();
     }
+  }
+
+  function randomFeedSeed(avoid) {
+    const avoidValue = avoid == null ? "" : String(avoid);
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      const provider = cryptoProvider();
+      let seed = "";
+      if (provider) {
+        try {
+          const meta = new Uint8Array(2);
+          provider.getRandomValues(meta);
+          const length = 18 + (meta[0] % 7);
+          const digits = new Uint8Array(length);
+          provider.getRandomValues(digits);
+          seed = String(1 + (digits[0] % 9));
+          for (let i = 1; i < length; i += 1) {
+            seed += String(digits[i] % 10);
+          }
+        } catch (error) {
+          seed = "";
+        }
+      }
+      if (!seed) {
+        let value = BigInt(Date.now()) * 1000000000000n + BigInt(Math.floor(Math.random() * 1000000));
+        seed = value.toString();
+        while (seed.length < 18) {
+          seed += String(Math.floor(Math.random() * 10));
+        }
+        if (seed.length > 24) {
+          seed = seed.slice(0, 24);
+        }
+      }
+      if (seed !== avoidValue) {
+        return seed;
+      }
+    }
+    const fallback = (BigInt(Date.now()) * 1000003n + BigInt(Math.floor(Math.random() * 1000000000))).toString();
+    return fallback === avoidValue ? fallback + "7" : fallback;
   }
 
   function shortSeed(seed) {
@@ -5806,15 +6028,36 @@
     return entry;
   }
 
+  function ensureFeedSeed(index) {
+    if (feedSeeds.has(index)) {
+      return feedSeeds.get(index);
+    }
+    const before = feedSeeds.get(index - 1);
+    const after = feedSeeds.get(index + 1);
+    let seed = randomFeedSeed(before);
+    let guard = 0;
+    while ((seed === before || seed === after) && guard < 8) {
+      seed = randomFeedSeed(before);
+      guard += 1;
+    }
+    feedSeeds.set(index, seed);
+    return seed;
+  }
+
   function addCardBack() {
     if (cards.length === 0) {
       return false;
     }
-    const next = nextSeedFor(cards[cards.length - 1].seed);
-    if (next === null) {
-      return false;
+    if (onlyLiked) {
+      const next = nextSeedFor(cards[cards.length - 1].seed);
+      if (next === null) {
+        return false;
+      }
+      addCardAfter(next);
+      return true;
     }
-    addCardAfter(next);
+    const index = feedStartIndex + cards.length;
+    addCardAfter(ensureFeedSeed(index));
     return true;
   }
 
@@ -5822,11 +6065,17 @@
     if (cards.length === 0) {
       return false;
     }
-    const previous = prevSeedFor(cards[0].seed);
-    if (previous === null) {
-      return false;
+    if (onlyLiked) {
+      const previous = prevSeedFor(cards[0].seed);
+      if (previous === null) {
+        return false;
+      }
+      addCardBefore(previous);
+      return true;
     }
-    addCardBefore(previous);
+    const index = feedStartIndex - 1;
+    addCardBefore(ensureFeedSeed(index));
+    feedStartIndex = index;
     return true;
   }
 
@@ -5887,7 +6136,8 @@
       }
     }
 
-    const needsFrontWork = index > 2 || (index < 2 && prevSeedFor(cards[0].seed) !== null);
+    const canStepBack = onlyLiked ? prevSeedFor(cards[0].seed) !== null : true;
+    const needsFrontWork = index > 2 || (index < 2 && canStepBack);
 
     if (!needsFrontWork) {
       while (cards.length - 1 - index < 2 && addCardBack()) {
@@ -5905,6 +6155,7 @@
       if (entry) {
         entry.el.remove();
       }
+      feedStartIndex += 1;
       index -= 1;
       removedFront += 1;
     }
@@ -5958,20 +6209,16 @@
     let targetIndex = index + direction;
 
     if (targetIndex < 0) {
-      const previous = prevSeedFor(cards[0].seed);
-      if (previous === null) {
+      if (!addCardFront()) {
         return;
       }
-      addCardBefore(previous);
       index += 1;
       targetIndex = 0;
       feed.scrollTop = Math.max(0, feed.scrollTop + height);
     } else if (targetIndex > cards.length - 1) {
-      const next = nextSeedFor(cards[cards.length - 1].seed);
-      if (next === null) {
+      if (!addCardBack()) {
         return;
       }
-      addCardAfter(next);
     }
 
     lockNav(350);
@@ -6045,20 +6292,13 @@
       }
       activeIndex = startIndex - from;
     } else {
-      const start = BigInt(seed);
-      let first = start;
-      for (let i = 0; i < 2; i += 1) {
-        if (first > 0n) {
-          first -= 1n;
-        } else {
-          break;
-        }
+      feedSeeds = new Map([[0, seed]]);
+      feedStartIndex = -2;
+      for (let index = -2; index <= 2; index += 1) {
+        const value = index === 0 ? seed : ensureFeedSeed(index);
+        cards.push(makeCard(value));
       }
-      const last = start + 2n;
-      for (let value = first; value <= last; value += 1n) {
-        cards.push(makeCard(value.toString()));
-      }
-      activeIndex = Number(start - first);
+      activeIndex = 2;
     }
 
     syncDom();
@@ -6894,6 +7134,8 @@
       return;
     }
     try {
+      await ensureAuthSession().catch(() => {
+      });
       const count = await backendAdapter.fetchUnreadCount(getDeviceId());
       setUnreadBadge(count);
     } catch (error) {
@@ -7379,6 +7621,8 @@
       return;
     }
     const token = messagesOverviewRequestId += 1;
+    await ensureAuthSession().catch(() => {
+    });
     const myUid = getDeviceId();
     messagesOverviewLoading = true;
     renderMessagesContacts();
@@ -7468,7 +7712,9 @@
     }
   }
 
-  function openMessagesPage() {
+  async function openMessagesPage() {
+    await ensureAuthSession().catch(() => {
+    });
     if (messagesMyUid) {
       messagesMyUid.value = getDeviceId();
     }
@@ -7492,6 +7738,8 @@
       return;
     }
     const token = messagesThreadRequestId += 1;
+    await ensureAuthSession().catch(() => {
+    });
     const myUid = getDeviceId();
     messagesThreadLoading = true;
     messagesThreadRows = [];
@@ -9718,6 +9966,8 @@
   updateTabUI();
   updateCommunityFilterUI();
   messagesMyUid.value = getDeviceId();
+  ensureAuthSession().catch(() => {
+  });
   backgroundModeSelect.value = backgroundMode;
   updateDictInfo();
 
