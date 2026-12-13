@@ -9604,6 +9604,48 @@
     }
   }
 
+  function cardVariantHash(entry) {
+    const override = entry && entry.override ? entry.override : null;
+    const source = override
+      ? {
+          top: String(override.top == null ? "" : override.top),
+          bottom: String(override.bottom == null ? "" : override.bottom)
+        }
+      : getMemeText(entry.seed);
+    const bg = override ? normalizeBgMode(override.bg) : backgroundMode;
+    const textPos = override ? deriveTextPos(source.top, source.bottom) : textLines;
+    const top = textPos === "bottom" ? "" : normalizeCaption(source.top);
+    const bottom = textPos === "top" ? "" : normalizeCaption(source.bottom);
+    const state = override
+      ? ["override", String(entry.seed), top, bottom, textPos, bg].join("\u0001")
+      : [
+          "card",
+          String(entry.seed),
+          top,
+          bottom,
+          textPos,
+          bg,
+          mode,
+          textSource,
+          String(dictVersion)
+        ].join("\u0001");
+    const next = xmur3("meme-file|" + state);
+    const first = (next() >>> 0).toString(36).padStart(7, "0");
+    const second = (next() >>> 0).toString(36).padStart(7, "0");
+    return (first + second).slice(0, 8);
+  }
+
+  function memeDownloadName(entry) {
+    const safeSeed = entry.seed.length > 26
+      ? entry.seed.slice(0, 13) + "-" + entry.seed.slice(-9)
+      : entry.seed;
+    return "babylon-meme-" +
+      (memeFileId(safeSeed) || "meme") +
+      "-" +
+      cardVariantHash(entry) +
+      ".png";
+  }
+
   function downloadCurrent() {
     const entry = cards[activeIndex];
     if (!entry) {
@@ -9614,11 +9656,8 @@
       paintEntry(entry);
     } catch (error) {
     }
-    const safeSeed = entry.seed.length > 26
-      ? entry.seed.slice(0, 13) + "-" + entry.seed.slice(-9)
-      : entry.seed;
     backendAdapter.recordAction("download", entry.seed);
-    saveImage(entry.canvas, "babylon-meme-" + (memeFileId(safeSeed) || "meme") + ".png");
+    saveImage(entry.canvas, memeDownloadName(entry));
   }
 
   function shareCurrent() {
