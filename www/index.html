@@ -208,6 +208,27 @@
     display: none;
   }
 
+  .toolbar-attribution {
+    flex: 0 0 auto;
+    font-size: 10px;
+    line-height: 1.3;
+    color: rgba(255, 255, 255, 0.45);
+    white-space: nowrap;
+  }
+
+  @media (min-width: 769px) {
+    .toolbar-attribution {
+      position: fixed;
+      top: calc(var(--header-h) + 4px);
+      right: calc(12px + var(--safe-right));
+      z-index: 59;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(18, 18, 18, 0.85);
+      font-size: 9px;
+    }
+  }
+
   .segmented {
     display: flex;
     flex: 0 0 auto;
@@ -1933,6 +1954,14 @@
       display: flex;
     }
 
+    .toolbar .toolbar-attribution {
+      order: 99;
+      width: 100%;
+      margin-top: 2px;
+      text-align: center;
+      white-space: normal;
+    }
+
     .toolbar .segmented {
       width: 100%;
       height: 50px;
@@ -2770,6 +2799,7 @@
         <img class="ui-icon" id="likedFilterIcon" src="icons/like_empty.png" alt="" aria-hidden="true">
         Лайки
       </button>
+      <p class="toolbar-attribution">Предложения: Tatoeba (CC-BY 2.0 FR)</p>
     </div>
   </header>
 
@@ -3348,6 +3378,12 @@
 
   function normalizeUid(value) {
     return String(value == null ? "" : value).trim().toLowerCase();
+  }
+
+  const SAFE_UID_RE = /^[a-z0-9-]{8,64}$/;
+
+  function isSafeUid(value) {
+    return SAFE_UID_RE.test(normalizeUid(value));
   }
 
   function uidValidationMessage(value) {
@@ -4034,6 +4070,9 @@
       if (!row.to_uid) {
         throw new Error("recipient required");
       }
+      if (!isSafeUid(row.from_uid) || !isSafeUid(row.to_uid)) {
+        throw new Error("invalid uid");
+      }
       if (!remoteEnabled()) {
         throw new Error("direct shares require network");
       }
@@ -4058,6 +4097,9 @@
       if (!toUid || !remoteEnabled()) {
         return [];
       }
+      if (!isSafeUid(toUid)) {
+        throw new Error("invalid uid");
+      }
       const lim = Math.max(1, Math.min(200, Math.floor(Number(limit) || 100)));
       const url = remoteTableUrl("direct_shares") +
         "?select=*&to_uid=eq." + encodeURIComponent(toUid) +
@@ -4074,6 +4116,9 @@
       const fromUid = normalizeUid(uid);
       if (!fromUid || !remoteEnabled()) {
         return [];
+      }
+      if (!isSafeUid(fromUid)) {
+        throw new Error("invalid uid");
       }
       const lim = Math.max(1, Math.min(200, Math.floor(Number(limit) || 100)));
       const url = remoteTableUrl("direct_shares") +
@@ -4093,6 +4138,9 @@
       if (!mine || !peer || !remoteEnabled()) {
         return [];
       }
+      if (!isSafeUid(mine) || !isSafeUid(peer)) {
+        throw new Error("invalid uid");
+      }
       const lim = Math.max(1, Math.min(MESSAGES_HISTORY_LIMIT, Math.floor(Number(limit) || MESSAGES_HISTORY_LIMIT)));
       const filter = "(and(from_uid.eq." + mine + ",to_uid.eq." + peer + "),and(from_uid.eq." + peer + ",to_uid.eq." + mine + "))";
       const url = remoteTableUrl("direct_shares") +
@@ -4109,6 +4157,9 @@
     async function fetchUnreadCount(uid) {
       const toUid = normalizeUid(uid);
       if (!toUid || !remoteEnabled()) {
+        return 0;
+      }
+      if (!isSafeUid(toUid)) {
         return 0;
       }
       const url = remoteTableUrl("direct_shares") +
@@ -4139,6 +4190,9 @@
       const mine = normalizeUid(getDeviceId());
       const peer = normalizeUid(peerUid);
       if (!mine || !peer || !remoteEnabled()) {
+        return false;
+      }
+      if (!isSafeUid(mine) || !isSafeUid(peer)) {
         return false;
       }
       const url = remoteTableUrl("direct_shares") +
@@ -6474,7 +6528,12 @@
         showToast("Нет изображения для сохранения");
         return;
       }
-      saveImage(canvas, "babylon-meme-" + id + ".png");
+      const fileId = memeFileId(id);
+      if (!fileId) {
+        showToast("Нет изображения для сохранения");
+        return;
+      }
+      saveImage(canvas, "babylon-meme-" + fileId + ".png");
     });
 
     shareBtn.addEventListener("click", async () => {
@@ -8720,14 +8779,40 @@
     }
   }
 
+  function sanitizeFileName(filename) {
+    let name = String(filename == null ? "" : filename).replace(/\\/g, "/");
+    const slash = name.lastIndexOf("/");
+    if (slash !== -1) {
+      name = name.slice(slash + 1);
+    }
+    name = name
+      .replace(/\.\./g, "")
+      .replace(/[^A-Za-z0-9._-]/g, "")
+      .replace(/^\.+/, "");
+    if (!name || name === ".") {
+      name = "babylon-meme.png";
+    }
+    if (!/\.png$/i.test(name)) {
+      name += ".png";
+    }
+    return name;
+  }
+
+  function memeFileId(id) {
+    const value = String(id == null ? "" : id).trim();
+    return /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : "";
+  }
+
   function saveImage(canvas, filename) {
     if (!canvas) {
       showToast("Нет изображения для сохранения");
       return;
     }
 
+    const safeFileName = sanitizeFileName(filename);
+
     if (isNativePlatform() && nativePlugin("Filesystem")) {
-      saveImageNative(canvas, filename);
+      saveImageNative(canvas, safeFileName);
       return;
     }
 
@@ -8763,7 +8848,7 @@
         const anchor = document.createElement("a");
         const supportsDownload = "download" in anchor;
         anchor.href = objectUrl;
-        anchor.download = filename;
+        anchor.download = safeFileName;
         anchor.rel = "noopener";
         document.body.appendChild(anchor);
 
@@ -9006,7 +9091,7 @@
       ? entry.seed.slice(0, 13) + "-" + entry.seed.slice(-9)
       : entry.seed;
     backendAdapter.recordAction("download", entry.seed);
-    saveImage(entry.canvas, "babylon-meme-" + safeSeed + ".png");
+    saveImage(entry.canvas, "babylon-meme-" + (memeFileId(safeSeed) || "meme") + ".png");
   }
 
   function shareCurrent() {

@@ -6,5 +6,11 @@ android/.gradle/
 android/app/build/
 android/build/
 *.apk
+*.keystore
+*.jks
+keystore.properties
+keystore_base64.txt
+__pycache__/
+*.pyc
 .env
 russian.txt

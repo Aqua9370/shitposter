@@ -9,6 +9,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      HAS_RELEASE_KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -30,10 +32,39 @@ jobs:
       - name: Sync Capacitor Android
         run: npx cap sync android
 
-      - name: Build debug APK
+      - name: Decode release keystore
+        if: env.HAS_RELEASE_KEYSTORE == 'true'
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
+
+      - name: Build signed release APK
+        if: env.HAS_RELEASE_KEYSTORE == 'true'
+        env:
+          RELEASE_KEYSTORE_PATH: ${{ github.workspace }}/android/app/release.keystore
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: cd android && chmod +x gradlew && ./gradlew assembleRelease -PversionCode=${{ github.run_number }}
+
+      - name: Upload release APK artifact
+        if: env.HAS_RELEASE_KEYSTORE == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: babel-memes-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+
+      - name: Warn about missing release keystore
+        if: env.HAS_RELEASE_KEYSTORE != 'true'
+        run: echo "::warning::RELEASE_KEYSTORE_BASE64 is not configured. Building a debug APK as a fallback. Add RELEASE_KEYSTORE_BASE64, RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS and RELEASE_KEY_PASSWORD secrets to publish a signed release."
+
+      - name: Build debug APK (fallback)
+        if: env.HAS_RELEASE_KEYSTORE != 'true'
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug
 
-      - name: Upload APK artifact
+      - name: Upload debug APK artifact (fallback)
+        if: env.HAS_RELEASE_KEYSTORE != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: babel-memes-debug-apk

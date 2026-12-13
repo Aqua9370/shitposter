@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import random
 import re
 import sys
@@ -22,7 +23,7 @@ import pymorphy3
 
 ROOT = Path(__file__).resolve().parent.parent
 WWW = ROOT / "www"
-TATOEBA_SOURCE = Path(r"C:\Users\Admin\Downloads\Telegram Desktop\rus_sentences.tsv")
+TATOEBA_ENV = "TATOEBA_TSV"
 WORDS_SOURCE = WWW / "10000-russian-words-cyrillic-only.txt"
 PHRASES_OUT = WWW / "tatoeba_phrases.txt"
 GRAMMAR_OUT = WWW / "grammar_dict.json"
@@ -50,6 +51,19 @@ SPACE_RE = re.compile(r"\s+")
 
 def log(message: str) -> None:
     print(message, flush=True)
+
+
+def resolve_tatoeba_source() -> Path:
+    if len(sys.argv) > 1:
+        return Path(sys.argv[1]).expanduser()
+    env_path = os.environ.get(TATOEBA_ENV, "").strip()
+    if env_path:
+        return Path(env_path).expanduser()
+    raise SystemExit(
+        "Tatoeba source path is not specified.\n"
+        "Pass it as the first argument or set the TATOEBA_TSV environment variable.\n"
+        "Example: python scripts/build_dicts.py /path/to/rus_sentences.tsv"
+    )
 
 
 def iter_tatoeba(path: Path):
@@ -82,14 +96,14 @@ def iter_tatoeba(path: Path):
             yield text
 
 
-def build_phrases() -> tuple[int, int]:
+def build_phrases(source: Path) -> tuple[int, int]:
     rng = random.Random(PHRASE_SEED)
     seen: set[str] = set()
     reservoir: list[str] = []
     eligible = 0
     valid = 0
 
-    for text in iter_tatoeba(TATOEBA_SOURCE):
+    for text in iter_tatoeba(source):
         if not (PHRASE_MIN_LEN <= len(text) <= PHRASE_MAX_LEN):
             continue
         if not SENTENCE_RE.fullmatch(text):
@@ -261,7 +275,8 @@ def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
-    phrase_count, phrase_size = build_phrases()
+    source = resolve_tatoeba_source()
+    phrase_count, phrase_size = build_phrases(source)
     payload, grammar_size = build_grammar()
 
     log(f"www/tatoeba_phrases.txt: {phrase_count} lines, {phrase_size} bytes")
