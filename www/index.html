@@ -89,6 +89,7 @@
 
   .topbar,
   .action-rail,
+  .canvas-tools,
   .empty-state,
   .toast {
     -webkit-user-select: none;
@@ -618,6 +619,43 @@
     opacity: 0.65;
   }
 
+  .canvas-tools {
+    position: fixed;
+    left: calc((100vw - var(--canvas-size)) / 2);
+    top: calc(50% + var(--header-h) / 2 + var(--canvas-size) / 2 + 14px);
+    z-index: 46;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 24px);
+  }
+
+  .canvas-tools .seed-pill {
+    position: static;
+    bottom: auto;
+    left: auto;
+    min-width: 0;
+    max-width: min(240px, calc(100vw - 190px));
+    flex: 0 1 auto;
+  }
+
+  .lines-toggle {
+    flex: 0 0 auto;
+    height: 36px;
+    padding: 3px;
+    border-color: rgba(255, 255, 255, 0.16);
+    background: rgba(19, 19, 24, 0.78);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
+  .lines-toggle button {
+    height: 28px;
+    min-height: 28px;
+    padding: 0 9px;
+    font-size: 10px;
+  }
+
   /* ---------- community card extras ---------- */
 
   .card-stage {
@@ -804,12 +842,12 @@
   }
 
   .is-empty .action-rail,
-  .is-empty .seed-pill {
+  .is-empty .canvas-tools {
     display: none;
   }
 
   .is-community .action-rail,
-  .is-community .seed-pill {
+  .is-community .canvas-tools {
     display: none;
   }
 
@@ -867,7 +905,7 @@
   }
 
   .is-messages .action-rail,
-  .is-messages .seed-pill {
+  .is-messages .canvas-tools {
     display: none;
   }
 
@@ -1987,37 +2025,47 @@
       transform: none;
     }
 
-    .lines-switch {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 5px;
-      width: 100%;
-    }
-
-    .lines-caption {
-      padding: 0 2px;
-    }
-
     .meme-badge {
       margin-top: 8px;
       max-width: calc(100vw - 24px);
     }
 
-    .seed-pill {
-      top: calc(var(--header-h) + var(--canvas-size) + 14px);
+    .canvas-tools {
+      top: calc(var(--header-h) + 6px + var(--canvas-size) + 12px);
       bottom: auto;
       left: calc(12px + var(--safe-left));
-      max-width: calc(100vw - 24px);
+      gap: 6px;
+    }
+
+    .canvas-tools .seed-pill {
+      max-width: calc(100vw - 172px);
+    }
+
+    .lines-toggle {
+      height: 34px;
+    }
+
+    .lines-toggle button {
+      height: 26px;
+      min-height: 26px;
+      padding: 0 8px;
+      font-size: 9px;
     }
   }
 
   @media (max-width: 768px) and (orientation: landscape) {
-    .seed-pill {
+    .canvas-tools {
       top: 50%;
       bottom: auto;
       left: calc(8px + var(--safe-left));
+      flex-direction: column;
+      align-items: flex-start;
       max-width: calc((100vw - var(--canvas-size)) / 2 - 16px);
       transform: translateY(-50%);
+    }
+
+    .canvas-tools .seed-pill {
+      max-width: 100%;
     }
   }
 
@@ -2688,14 +2736,6 @@
         <button type="button" data-mode="letters" role="radio" aria-checked="false" title="Случайный шум букв">Шум букв</button>
         <button type="button" data-mode="dict" role="radio" aria-checked="false" title="Фразы из словаря">Щитпост</button>
       </div>
-      <div class="lines-switch">
-        <span class="lines-caption">Текст на картинке</span>
-        <div class="segmented" role="radiogroup" aria-label="Текст на картинке">
-          <button type="button" data-lines="both" role="radio" aria-checked="true" title="Верхняя и нижняя строки">Верх и низ</button>
-          <button type="button" data-lines="top" role="radio" aria-checked="false" title="Только верхняя строка">Только верх</button>
-          <button type="button" data-lines="bottom" role="radio" aria-checked="false" title="Только нижняя строка">Только низ</button>
-        </div>
-      </div>
       <label class="filter-select" title="Режим генерации фона">
         <span class="filter-select-label">Фон</span>
         <select id="backgroundModeSelect" aria-label="Режим генерации фона">
@@ -2825,24 +2865,23 @@
       <span class="rail-icon" aria-hidden="true"><img class="ui-icon" src="icons/update.png" alt=""></span>
       <span class="rail-label">Случайный</span>
     </button>
-    <button type="button" class="rail-button rail-compact" id="prevButton" aria-label="Предыдущий мем">
-      <span class="rail-icon" aria-hidden="true"><img class="ui-icon" src="icons/up.png" alt=""></span>
-      <span class="rail-label">Назад</span>
-    </button>
-    <button type="button" class="rail-button rail-compact" id="nextButton" aria-label="Следующий мем">
-      <span class="rail-icon" aria-hidden="true"><img class="ui-icon" src="icons/down.png" alt=""></span>
-      <span class="rail-label">Дальше</span>
-    </button>
   </aside>
 
-  <button type="button" class="seed-pill" id="seedPill" aria-label="Перейти к другому seed">
-    <span class="seed-dot" aria-hidden="true"></span>
-    <span>Seed</span>
-    <strong id="seedLabel">#0</strong>
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="m4 20 4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"></path>
-    </svg>
-  </button>
+  <div class="canvas-tools" id="canvasTools">
+    <button type="button" class="seed-pill" id="seedPill" aria-label="Перейти к другому seed">
+      <span class="seed-dot" aria-hidden="true"></span>
+      <span>Seed</span>
+      <strong id="seedLabel">#0</strong>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m4 20 4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"></path>
+      </svg>
+    </button>
+    <div class="segmented lines-toggle" role="radiogroup" aria-label="Текст на картинке">
+      <button type="button" data-lines="both" role="radio" aria-checked="true" title="Верхняя и нижняя строки">Оба</button>
+      <button type="button" data-lines="top" role="radio" aria-checked="false" title="Только верхняя строка">Верх</button>
+      <button type="button" data-lines="bottom" role="radio" aria-checked="false" title="Только нижняя строка">Низ</button>
+    </div>
+  </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -3114,8 +3153,6 @@
   const shareButton = document.getElementById("shareButton");
   const publishButton = document.getElementById("publishButton");
   const randomButton = document.getElementById("randomButton");
-  const prevButton = document.getElementById("prevButton");
-  const nextButton = document.getElementById("nextButton");
   const seedPill = document.getElementById("seedPill");
   const seedLabel = document.getElementById("seedLabel");
   const toast = document.getElementById("toast");
@@ -5747,9 +5784,7 @@
     likeActive: "icons/like.png",
     comment: "icons/comments.png",
     share: "icons/share.png",
-    download: "icons/download.png",
-    prev: "icons/up.png",
-    next: "icons/down.png"
+    download: "icons/download.png"
   });
 
   function setRailIcon(button, src) {
@@ -5826,14 +5861,13 @@
       communityFeed.appendChild(empty);
       return;
     }
-    const total = communityMemes.length;
-    communityMemes.forEach((meme, index) => {
-      communityFeed.appendChild(makeCommunityCard(meme, index, total));
+    communityMemes.forEach((meme) => {
+      communityFeed.appendChild(makeCommunityCard(meme));
     });
     communityFeed.scrollTop = 0;
   }
 
-  function makeCommunityCard(meme, cardIndex, cardTotal) {
+  function makeCommunityCard(meme) {
     const data = meme && typeof meme === "object" ? meme : {};
     const id = String(data.id == null ? "" : data.id);
     const seedString = String(data.seed == null ? "" : data.seed);
@@ -5898,11 +5932,6 @@
 
     const downloadBtn = makeRailButton(RAIL_ICONS.download, "PNG", "Скачать PNG");
     const shareBtn = makeRailButton(RAIL_ICONS.share, "Поделиться", "Поделиться находкой");
-    const prevBtn = makeRailButton(RAIL_ICONS.prev, "Назад", "Предыдущая находка", { compact: true });
-    const nextBtn = makeRailButton(RAIL_ICONS.next, "Дальше", "Следующая находка", { compact: true });
-
-    prevBtn.disabled = cardIndex <= 0;
-    nextBtn.disabled = cardIndex >= cardTotal - 1;
 
     function renderCommentsState(value) {
       data.comments_count = statsCount(value);
@@ -5996,15 +6025,10 @@
       });
     });
 
-    prevBtn.addEventListener("click", () => scrollCommunityTo(cardIndex - 1));
-    nextBtn.addEventListener("click", () => scrollCommunityTo(cardIndex + 1));
-
     rail.appendChild(likeBtn);
     rail.appendChild(commentBtn);
     rail.appendChild(shareBtn);
     rail.appendChild(downloadBtn);
-    rail.appendChild(prevBtn);
-    rail.appendChild(nextBtn);
     el.appendChild(rail);
 
     renderLikeState();
@@ -8530,8 +8554,6 @@
     publishButton.addEventListener("click", publishCurrent);
     statsButton.addEventListener("click", openStatsDialog);
     randomButton.addEventListener("click", goRandom);
-    prevButton.addEventListener("click", () => stepFeed(-1));
-    nextButton.addEventListener("click", () => stepFeed(1));
 
     seedPill.addEventListener("click", openSeedDialog);
     dictButton.addEventListener("click", openDictDialog);
