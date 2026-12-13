@@ -1879,6 +1879,213 @@
     white-space: nowrap;
   }
 
+  .stats-tabs {
+    display: flex;
+    gap: 4px;
+    margin: 0 0 14px;
+    padding: 3px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .stats-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 34px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: #c9c9d2;
+    font-size: 11px;
+    font-weight: 800;
+    white-space: nowrap;
+    transition: background 150ms ease, color 150ms ease;
+  }
+
+  .stats-tab.active {
+    background: #fff;
+    color: #050505;
+  }
+
+  .stats-profile {
+    margin: 0 0 15px;
+    padding: 11px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  .stats-profile-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 0 8px;
+    color: #b8b8c2;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .stats-profile-tag {
+    color: #fff;
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .stats-nick-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .stats-nick-row input[type="text"] {
+    flex: 1 1 150px;
+    min-width: 0;
+    height: 42px;
+    font-family: inherit;
+    font-size: 13px;
+  }
+
+  .stats-nick-row .dialog-button {
+    flex: 0 0 auto;
+    min-height: 42px;
+  }
+
+  .stats-profile-error {
+    margin: 7px 0 0;
+    color: #ff6f8e;
+    font-size: 10px;
+    line-height: 1.35;
+  }
+
+  .stats-world-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 0 12px;
+  }
+
+  .stats-world-status {
+    min-width: 0;
+    overflow: hidden;
+    color: #85858f;
+    font-size: 10px;
+    line-height: 1.35;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .stats-world-head .dialog-button {
+    flex: 0 0 auto;
+    min-height: 34px;
+    padding: 0 12px;
+    font-size: 10px;
+  }
+
+  .stats-world-head .dialog-button[disabled] {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  .stats-top {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .stats-top-row {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 8px;
+    padding: 8px 9px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+  }
+
+  .stats-top-row.is-me {
+    border-color: rgba(37, 244, 238, 0.4);
+    background: rgba(37, 244, 238, 0.08);
+  }
+
+  .stats-top-rank {
+    color: #8b8b96;
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: right;
+  }
+
+  .stats-top-main {
+    min-width: 0;
+  }
+
+  .stats-top-name {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .stats-top-nick {
+    min-width: 0;
+    overflow: hidden;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .stats-top-tag {
+    flex: 0 0 auto;
+    color: #8b8b96;
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 9px;
+  }
+
+  .stats-top-counts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    margin-top: 5px;
+  }
+
+  .stats-top-count {
+    display: flex;
+    align-items: baseline;
+    gap: 3px;
+    min-width: 0;
+    overflow: hidden;
+    color: #8f8f9a;
+    font-size: 8px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .stats-top-count strong {
+    color: #e9e9ee;
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stats-empty {
+    margin: 4px 0 0;
+    color: #85858f;
+    font-size: 11px;
+    line-height: 1.45;
+  }
+
   /* ---------- image fallback overlay ---------- */
 
   .image-overlay {
@@ -2973,8 +3180,32 @@
     <div class="dialog-body stats-body">
       <p class="dialog-kicker">Аналитика</p>
       <h2 id="statsDialogTitle">Статистика</h2>
-      <p class="stats-source" id="statsSource">Локально · готово к API сервера</p>
-      <div id="statsContent"></div>
+      <p class="stats-source" id="statsSource">Локально · мгновенно</p>
+      <div class="stats-tabs" role="tablist" aria-label="Разделы статистики">
+        <button type="button" class="stats-tab active" id="statsTabMine" role="tab" aria-selected="true" aria-controls="statsMinePanel">Моя</button>
+        <button type="button" class="stats-tab" id="statsTabWorld" role="tab" aria-selected="false" aria-controls="statsWorldPanel">Мир и Топ</button>
+      </div>
+      <div id="statsMinePanel" role="tabpanel" aria-labelledby="statsTabMine">
+        <div class="stats-profile">
+          <div class="stats-profile-head">
+            <span>Профиль</span>
+            <strong class="stats-profile-tag" id="statsProfileTag">#—</strong>
+          </div>
+          <div class="stats-nick-row">
+            <input id="statsNicknameInput" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Ник (2–20 символов)" aria-label="Никнейм">
+            <button type="button" class="dialog-button primary" id="statsNicknameSave">Сохранить ник</button>
+          </div>
+          <p class="stats-profile-error" id="statsNicknameError" hidden></p>
+        </div>
+        <div id="statsContent"></div>
+      </div>
+      <div id="statsWorldPanel" role="tabpanel" aria-labelledby="statsTabWorld" hidden>
+        <div class="stats-world-head">
+          <span class="stats-world-status" id="statsWorldStatus">Топ обновится автоматически</span>
+          <button type="button" class="dialog-button" id="statsWorldRefresh">Обновить</button>
+        </div>
+        <div id="statsWorldContent"></div>
+      </div>
       <div class="dialog-actions">
         <button type="button" class="dialog-button" id="statsReset">Сбросить статистику</button>
         <button type="button" class="dialog-button icon-button" id="statsClose"><img class="ui-icon" src="icons/close.png" alt="" aria-hidden="true">Закрыть</button>
@@ -3050,8 +3281,24 @@
   const STORAGE_COMMUNITY_LIKES = "babylon.communityLikes.v1";
   const STORAGE_CONTACTS = "babel_contacts";
   const STORAGE_SUPA_SESSION = "babel_supa_session";
+  const STORAGE_STATS_PENDING = "babylon.statsPending.v1";
+  const STORAGE_NICKNAME = "babylon.nickname.v1";
   const AUTH_EXPIRY_MARGIN_SEC = 60;
   const LEGACY_DICT_KEY = "babylonMemeDictionary.v1";
+
+  const STATS_SYNC_INTERVAL_MS = 45000;
+  const GLOBAL_STATS_CACHE_MS = 90000;
+  const GLOBAL_STATS_REFRESH_COOLDOWN_MS = 10000;
+  const NICKNAME_RE = /^[A-Za-zА-Яа-яЁё0-9 _]{2,20}$/;
+  const STATS_CATEGORY_KEYS = Object.freeze(["dict10k", "all", "noise", "grammar", "tatoeba", "custom"]);
+  const STATS_CATEGORY_LABELS = Object.freeze({
+    "dict10k": "Словарь 10к",
+    "all": "Все подряд",
+    "noise": "Шум букв",
+    "grammar": "Согласованные фразы",
+    "tatoeba": "Tatoeba",
+    "custom": "Свой словарь"
+  });
 
   const BG_MODES = new Set(["standard", "online", "collage"]);
   const LEGACY_BG_MODES = new Set(["white-noise", "nearest", "bilinear", "bicubic", "gaussian"]);
@@ -3222,6 +3469,17 @@
   const statsSource = document.getElementById("statsSource");
   const statsReset = document.getElementById("statsReset");
   const statsClose = document.getElementById("statsClose");
+  const statsTabMine = document.getElementById("statsTabMine");
+  const statsTabWorld = document.getElementById("statsTabWorld");
+  const statsMinePanel = document.getElementById("statsMinePanel");
+  const statsWorldPanel = document.getElementById("statsWorldPanel");
+  const statsProfileTag = document.getElementById("statsProfileTag");
+  const statsNicknameInput = document.getElementById("statsNicknameInput");
+  const statsNicknameSave = document.getElementById("statsNicknameSave");
+  const statsNicknameError = document.getElementById("statsNicknameError");
+  const statsWorldContent = document.getElementById("statsWorldContent");
+  const statsWorldStatus = document.getElementById("statsWorldStatus");
+  const statsWorldRefresh = document.getElementById("statsWorldRefresh");
   const dictDialog = document.getElementById("dictDialog");
   const dictFileInput = document.getElementById("dictFile");
   const dictResetButton = document.getElementById("dictReset");
@@ -3796,6 +4054,10 @@
       record.views += 1;
       touch(key);
       persist();
+      const category = STATS_CATEGORY_KEYS.indexOf(info.cat) !== -1
+        ? info.cat
+        : statsCategoryFromTextMode(info.text);
+      bumpPendingStats("gen", category);
       return true;
     }
 
@@ -3811,6 +4073,7 @@
         if (!record.likes) {
           record.likes = 1;
           data.totalLikes += 1;
+          bumpPendingStats("like");
         }
       } else if (type === "unlike") {
         if (record.likes) {
@@ -3820,9 +4083,11 @@
       } else if (type === "download") {
         record.downloads += 1;
         data.totalDownloads += 1;
+        bumpPendingStats("dl");
       } else if (type === "share") {
         record.shares += 1;
         data.totalShares += 1;
+        bumpPendingStats("share");
       } else {
         return false;
       }
@@ -4047,6 +4312,262 @@
       retryOptions.headers = restHeaders(requestOptions.headers);
       return fetch(url, retryOptions);
     }
+
+    /* ---- batched stats sync (rate-limit friendly) ---- */
+
+    let pendingStatsDelta = loadPendingStatsDelta();
+    let isSyncingStats = false;
+    const globalStatsCache = { data: null, at: 0 };
+    let isFetchingGlobalStats = false;
+
+    function remoteRpcUrl(name) {
+      const root = String(SUPABASE_URL)
+        .trim()
+        .replace(/\/+$/, "")
+        .replace(/\/rest\/v1$/i, "")
+        .replace(/\/+$/, "");
+      return root + "/rest/v1/rpc/" + String(name);
+    }
+
+    function emptyPendingStatsDelta() {
+      return { gen: 0, like: 0, dl: 0, share: 0, cats: {} };
+    }
+
+    function normalizeDeltaCount(value) {
+      const number = Number(value);
+      if (!Number.isFinite(number) || number <= 0) {
+        return 0;
+      }
+      return Math.min(1000000, Math.floor(number));
+    }
+
+    function normalizePendingStatsDelta(raw) {
+      const next = emptyPendingStatsDelta();
+      if (!raw || typeof raw !== "object") {
+        return next;
+      }
+      next.gen = normalizeDeltaCount(raw.gen);
+      next.like = normalizeDeltaCount(raw.like);
+      next.dl = normalizeDeltaCount(raw.dl);
+      next.share = normalizeDeltaCount(raw.share);
+      const cats = raw.cats && typeof raw.cats === "object" ? raw.cats : {};
+      STATS_CATEGORY_KEYS.forEach((key) => {
+        const value = normalizeDeltaCount(cats[key]);
+        if (value > 0) {
+          next.cats[key] = value;
+        }
+      });
+      return next;
+    }
+
+    function loadPendingStatsDelta() {
+      const raw = safeStorage.get(STORAGE_STATS_PENDING);
+      if (!raw) {
+        return emptyPendingStatsDelta();
+      }
+      try {
+        return normalizePendingStatsDelta(JSON.parse(raw));
+      } catch (error) {
+        return emptyPendingStatsDelta();
+      }
+    }
+
+    function persistPendingStatsDelta() {
+      safeStorage.set(STORAGE_STATS_PENDING, JSON.stringify(pendingStatsDelta));
+    }
+
+    function hasPendingStatsDelta() {
+      if (pendingStatsDelta.gen > 0 ||
+        pendingStatsDelta.like > 0 ||
+        pendingStatsDelta.dl > 0 ||
+        pendingStatsDelta.share > 0) {
+        return true;
+      }
+      return STATS_CATEGORY_KEYS.some((key) => pendingStatsDelta.cats[key] > 0);
+    }
+
+    function bumpPendingStats(field, categoryKey) {
+      if (field === "gen" || field === "like" || field === "dl" || field === "share") {
+        pendingStatsDelta[field] = Math.min(1000000, pendingStatsDelta[field] + 1);
+      }
+      if (STATS_CATEGORY_KEYS.indexOf(categoryKey) !== -1) {
+        const current = pendingStatsDelta.cats[categoryKey] || 0;
+        pendingStatsDelta.cats[categoryKey] = Math.min(1000000, current + 1);
+      }
+      persistPendingStatsDelta();
+    }
+
+    function snapshotPendingStatsDelta() {
+      const snapshot = {
+        gen: pendingStatsDelta.gen,
+        like: pendingStatsDelta.like,
+        dl: pendingStatsDelta.dl,
+        share: pendingStatsDelta.share,
+        cats: {}
+      };
+      STATS_CATEGORY_KEYS.forEach((key) => {
+        const value = pendingStatsDelta.cats[key] || 0;
+        if (value > 0) {
+          snapshot.cats[key] = value;
+        }
+      });
+      return snapshot;
+    }
+
+    function commitPendingSnapshot(snapshot) {
+      if (!snapshot) {
+        return;
+      }
+      pendingStatsDelta.gen = Math.max(0, pendingStatsDelta.gen - snapshot.gen);
+      pendingStatsDelta.like = Math.max(0, pendingStatsDelta.like - snapshot.like);
+      pendingStatsDelta.dl = Math.max(0, pendingStatsDelta.dl - snapshot.dl);
+      pendingStatsDelta.share = Math.max(0, pendingStatsDelta.share - snapshot.share);
+      STATS_CATEGORY_KEYS.forEach((key) => {
+        const left = Math.max(0, (pendingStatsDelta.cats[key] || 0) - (snapshot.cats[key] || 0));
+        if (left > 0) {
+          pendingStatsDelta.cats[key] = left;
+        } else {
+          delete pendingStatsDelta.cats[key];
+        }
+      });
+      persistPendingStatsDelta();
+    }
+
+    function statsCategoryFromTextMode(textMode) {
+      if (textMode === "dict") {
+        return "dict10k";
+      }
+      if (textMode === "letters") {
+        return "noise";
+      }
+      if (textMode === "grammar" || textMode === "tatoeba") {
+        return textMode;
+      }
+      return "all";
+    }
+
+    async function syncStatsRequest(options) {
+      if (!remoteEnabled()) {
+        return { ok: false, reason: "offline" };
+      }
+      if (isSyncingStats) {
+        return { ok: false, reason: "busy" };
+      }
+
+      const settings = options && typeof options === "object" ? options : {};
+      const updateNickname = Boolean(settings.updateNickname);
+      const nickname = String(settings.nickname == null ? "" : settings.nickname).trim().slice(0, 20);
+      if (updateNickname && nickname && !NICKNAME_RE.test(nickname)) {
+        return { ok: false, reason: "invalid_nickname" };
+      }
+
+      const snapshot = snapshotPendingStatsDelta();
+      const hasDeltas = hasPendingStatsDelta();
+      if (!hasDeltas && !updateNickname) {
+        return { ok: true, skipped: true };
+      }
+
+      const body = {
+        p_gen: snapshot.gen,
+        p_like: snapshot.like,
+        p_dl: snapshot.dl,
+        p_share: snapshot.share,
+        p_cats: snapshot.cats
+      };
+      if (updateNickname) {
+        body.p_nickname = nickname;
+        body.p_update_nick = true;
+      }
+
+      isSyncingStats = true;
+      try {
+        const response = await restFetch(remoteRpcUrl("sync_my_stats"), {
+          method: "POST",
+          headers: restHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify(body),
+          keepalive: Boolean(settings.keepalive)
+        });
+        if (!response) {
+          return { ok: false, reason: "network" };
+        }
+        const payload = await response.json().catch(() => null);
+        if (response.ok && payload && payload.ok === true) {
+          commitPendingSnapshot(snapshot);
+          if (updateNickname) {
+            globalStatsCache.data = null;
+            globalStatsCache.at = 0;
+          }
+          return { ok: true };
+        }
+        const reason = payload && payload.reason
+          ? String(payload.reason)
+          : (response.status === 429 ? "rate_limited" : "error");
+        return { ok: false, reason, status: Number(response.status) || 0 };
+      } catch (error) {
+        return { ok: false, reason: "network" };
+      } finally {
+        isSyncingStats = false;
+      }
+    }
+
+    async function flushStats(options) {
+      if (!remoteEnabled() || !hasPendingStatsDelta()) {
+        return { ok: true, skipped: true };
+      }
+      return syncStatsRequest(options);
+    }
+
+    async function saveStatsNickname(nickname) {
+      return syncStatsRequest({ updateNickname: true, nickname });
+    }
+
+    async function getGlobalStats(force) {
+      const now = Date.now();
+      if (!force && globalStatsCache.data && now - globalStatsCache.at < GLOBAL_STATS_CACHE_MS) {
+        return { ok: true, data: globalStatsCache.data, cached: true, at: globalStatsCache.at };
+      }
+      if (isFetchingGlobalStats) {
+        return { ok: false, reason: "busy" };
+      }
+      isFetchingGlobalStats = true;
+      try {
+        const response = await restFetch(remoteRpcUrl("get_global_stats"), {
+          method: "POST",
+          headers: restHeaders({ "Content-Type": "application/json" }),
+          body: "{}"
+        });
+        if (!response) {
+          return { ok: false, reason: "network" };
+        }
+        if (!response.ok) {
+          return {
+            ok: false,
+            reason: response.status === 429 ? "rate_limited" : "error",
+            status: Number(response.status) || 0
+          };
+        }
+        const payload = await response.json().catch(() => null);
+        if (!payload || typeof payload !== "object") {
+          return { ok: false, reason: "invalid_response" };
+        }
+        globalStatsCache.data = payload;
+        globalStatsCache.at = Date.now();
+        return { ok: true, data: payload, cached: false, at: globalStatsCache.at };
+      } catch (error) {
+        return { ok: false, reason: "network" };
+      } finally {
+        isFetchingGlobalStats = false;
+      }
+    }
+
+    function invalidateGlobalStats() {
+      globalStatsCache.data = null;
+      globalStatsCache.at = 0;
+    }
+
+    window.setInterval(() => {
+      void flushStats();
+    }, STATS_SYNC_INTERVAL_MS);
 
     function cloneMeme(row) {
       if (!row || typeof row !== "object") {
@@ -4562,7 +5083,11 @@
       markConversationRead,
       updateDirectShareReaction,
       fetchComments,
-      postComment
+      postComment,
+      flushStats,
+      saveStatsNickname,
+      getGlobalStats,
+      invalidateGlobalStats
     };
   })();
 
@@ -6596,6 +7121,22 @@
     saveLastSeed();
   }
 
+  function statsCategoryKey() {
+    if (textSource === "custom") {
+      return "custom";
+    }
+    if (mode === "dict") {
+      return "dict10k";
+    }
+    if (mode === "letters") {
+      return "noise";
+    }
+    if (mode === "grammar" || mode === "tatoeba") {
+      return mode;
+    }
+    return "all";
+  }
+
   function recordActiveView() {
     const entry = cards[activeIndex];
     if (!entry || emptyMode) {
@@ -6604,7 +7145,8 @@
     backendAdapter.recordView(entry.seed, {
       token: entry.viewToken,
       bg: backgroundMode,
-      text: mode
+      text: mode,
+      cat: statsCategoryKey()
     });
   }
 
@@ -9410,49 +9952,419 @@
     return (Number.isFinite(number) ? number : 0).toFixed(4) + "%";
   }
 
-  function statsModeRows(values, percents) {
-    return Array.from(values).map((value) => (
-      '<div class="stats-mode"><span>' +
-      (BG_LABELS[value] || TEXT_LABELS[value] || value) +
-      '</span><span>' +
-      formatPercent(percents[value]) +
-      '</span></div>'
-    )).join("");
+  let statsTab = "mine";
+  let statsNicknameDirty = false;
+  let statsNicknameErrorTimer = 0;
+  let globalStatsData = null;
+  let globalStatsAt = 0;
+  let globalStatsLoading = false;
+  let globalRefreshCooldownUntil = 0;
+  let globalCooldownTimer = 0;
+
+  function makeStatsElement(tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) {
+      element.className = className;
+    }
+    if (text != null) {
+      element.textContent = String(text);
+    }
+    return element;
+  }
+
+  function globalCount(value) {
+    const number = Number(value);
+    if (!Number.isFinite(number) || number <= 0) {
+      return 0;
+    }
+    return Math.floor(number);
+  }
+
+  function formatClock(timestamp) {
+    try {
+      return new Date(timestamp).toLocaleTimeString("ru-RU", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+    } catch (error) {
+      return "";
+    }
+  }
+
+  function readNicknameCache() {
+    const raw = safeStorage.get(STORAGE_NICKNAME);
+    if (!raw) {
+      return { uid: "", nickname: "" };
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      return {
+        uid: normalizeUid(parsed && parsed.uid),
+        nickname: String(parsed && parsed.nickname == null ? "" : parsed.nickname).slice(0, 20)
+      };
+    } catch (error) {
+      return { uid: "", nickname: "" };
+    }
+  }
+
+  function writeNicknameCache(nickname, uidValue) {
+    const uid = normalizeUid(uidValue || getDeviceId());
+    safeStorage.set(STORAGE_NICKNAME, JSON.stringify({
+      uid,
+      nickname: String(nickname == null ? "" : nickname).slice(0, 20)
+    }));
+  }
+
+  function cachedNicknameForCurrentUid() {
+    const uid = normalizeUid(getDeviceId());
+    const cache = readNicknameCache();
+    if (!cache.nickname) {
+      return "";
+    }
+    if (cache.uid && uid && cache.uid !== uid) {
+      return "";
+    }
+    return cache.nickname;
+  }
+
+  function renderStatsProfile() {
+    const uid = normalizeUid(getDeviceId());
+    statsProfileTag.textContent = uid ? "#" + uid.slice(-4) : "#—";
+    if (!statsNicknameDirty) {
+      statsNicknameInput.value = cachedNicknameForCurrentUid();
+    }
+  }
+
+  function clearNicknameError() {
+    if (statsNicknameErrorTimer) {
+      window.clearTimeout(statsNicknameErrorTimer);
+      statsNicknameErrorTimer = 0;
+    }
+    statsNicknameError.hidden = true;
+    statsNicknameError.textContent = "";
+    statsNicknameInput.classList.remove("invalid");
+  }
+
+  function showNicknameError(message) {
+    if (statsNicknameErrorTimer) {
+      window.clearTimeout(statsNicknameErrorTimer);
+    }
+    statsNicknameError.textContent = String(message);
+    statsNicknameError.hidden = false;
+    statsNicknameInput.classList.add("invalid");
+    statsNicknameErrorTimer = window.setTimeout(() => {
+      statsNicknameErrorTimer = 0;
+      statsNicknameError.hidden = true;
+      statsNicknameError.textContent = "";
+      statsNicknameInput.classList.remove("invalid");
+    }, 4200);
+  }
+
+  function appendStatsRow(parent, label, value) {
+    const row = makeStatsElement("div", "stats-row");
+    row.appendChild(makeStatsElement("span", "", label));
+    row.appendChild(makeStatsElement("strong", "", value));
+    parent.appendChild(row);
+    return row;
+  }
+
+  function appendStatsModeGrid(parent, values, percents) {
+    const grid = makeStatsElement("div", "stats-mode-grid");
+    Array.from(values).forEach((value) => {
+      const row = makeStatsElement("div", "stats-mode");
+      row.appendChild(makeStatsElement(
+        "span",
+        "",
+        BG_LABELS[value] || TEXT_LABELS[value] || value
+      ));
+      row.appendChild(makeStatsElement("span", "", formatPercent(percents[value])));
+      grid.appendChild(row);
+    });
+    parent.appendChild(grid);
   }
 
   async function renderStats() {
     const stats = await backendAdapter.getStats(currentSeed || "");
     const currentLabel = currentSeed ? "#" + shortSeed(currentSeed) : "—";
 
-    statsSource.textContent = "Локально · готово к API сервера";
-    statsContent.innerHTML =
-      '<div class="stats-block">' +
-        '<div class="stats-row"><span>Всего просмотрено мемов</span><strong>' + stats.totalViews + '</strong></div>' +
-        '<div class="stats-row"><span>Уникальных в сессии</span><strong>' + stats.uniqueViews + '</strong></div>' +
-        '<div class="stats-row"><span>Лайкнуто от просмотренных</span><strong>' + stats.likes + ' (' + formatPercent(stats.likePercent) + ')</strong></div>' +
-        '<div class="stats-row"><span>Скачано от просмотренных</span><strong>' + stats.downloads + ' (' + formatPercent(stats.downloadPercent) + ')</strong></div>' +
-        '<div class="stats-row"><span>Поделено от просмотренных</span><strong>' + stats.shares + ' (' + formatPercent(stats.sharePercent) + ')</strong></div>' +
-      '</div>' +
-      '<div class="stats-block stats-current">' +
-        '<h3>Текущий мем ' + currentLabel + '</h3>' +
-        '<div class="stats-row"><span>Просмотров</span><strong>' + stats.current.views + '</strong></div>' +
-        '<div class="stats-row"><span>Лайков</span><strong>' + stats.current.likes + '</strong></div>' +
-        '<div class="stats-row"><span>Лайков от просмотров мема</span><strong>' + formatPercent(stats.current.likePercent) + '</strong></div>' +
-      '</div>' +
-      '<div class="stats-block">' +
-        '<h3>Фон · % от всех просмотров</h3>' +
-        '<div class="stats-mode-grid">' + statsModeRows(BG_MODES, stats.bgPercents) + '</div>' +
-      '</div>' +
-      '<div class="stats-block">' +
-        '<h3>Текст · % от всех просмотров</h3>' +
-        '<div class="stats-mode-grid">' + statsModeRows(TEXT_MODES, stats.textPercents) + '</div>' +
-      '</div>';
+    statsSource.textContent = "Локально · мгновенно";
+    statsContent.textContent = "";
+
+    const summary = makeStatsElement("div", "stats-block");
+    appendStatsRow(summary, "Всего просмотрено мемов", String(stats.totalViews));
+    appendStatsRow(summary, "Уникальных в сессии", String(stats.uniqueViews));
+    appendStatsRow(summary, "Лайкнуто от просмотренных", stats.likes + " (" + formatPercent(stats.likePercent) + ")");
+    appendStatsRow(summary, "Скачано от просмотренных", stats.downloads + " (" + formatPercent(stats.downloadPercent) + ")");
+    appendStatsRow(summary, "Поделено от просмотренных", stats.shares + " (" + formatPercent(stats.sharePercent) + ")");
+    statsContent.appendChild(summary);
+
+    const current = makeStatsElement("div", "stats-block stats-current");
+    current.appendChild(makeStatsElement("h3", "", "Текущий мем " + currentLabel));
+    appendStatsRow(current, "Просмотров", String(stats.current.views));
+    appendStatsRow(current, "Лайков", String(stats.current.likes));
+    appendStatsRow(current, "Лайков от просмотров мема", formatPercent(stats.current.likePercent));
+    statsContent.appendChild(current);
+
+    const bgBlock = makeStatsElement("div", "stats-block");
+    bgBlock.appendChild(makeStatsElement("h3", "", "Фон · % от всех просмотров"));
+    appendStatsModeGrid(bgBlock, BG_MODES, stats.bgPercents);
+    statsContent.appendChild(bgBlock);
+
+    const textBlock = makeStatsElement("div", "stats-block");
+    textBlock.appendChild(makeStatsElement("h3", "", "Текст · % от всех просмотров"));
+    appendStatsModeGrid(textBlock, TEXT_MODES, stats.textPercents);
+    statsContent.appendChild(textBlock);
+  }
+
+  function setStatsTab(tab) {
+    statsTab = tab === "world" ? "world" : "mine";
+    const mine = statsTab === "mine";
+    statsTabMine.classList.toggle("active", mine);
+    statsTabWorld.classList.toggle("active", !mine);
+    statsTabMine.setAttribute("aria-selected", String(mine));
+    statsTabWorld.setAttribute("aria-selected", String(!mine));
+    statsMinePanel.hidden = !mine;
+    statsWorldPanel.hidden = mine;
+    if (!mine) {
+      void loadGlobalStats(false);
+    }
+  }
+
+  function updateGlobalRefreshButton() {
+    const left = Math.ceil((globalRefreshCooldownUntil - Date.now()) / 1000);
+    if (left > 0) {
+      statsWorldRefresh.disabled = true;
+      statsWorldRefresh.textContent = "Обновить (" + left + ")";
+    } else {
+      statsWorldRefresh.disabled = false;
+      statsWorldRefresh.textContent = "Обновить";
+    }
+  }
+
+  function startGlobalCooldown() {
+    updateGlobalRefreshButton();
+    if (globalCooldownTimer) {
+      return;
+    }
+    globalCooldownTimer = window.setInterval(() => {
+      const left = Math.ceil((globalRefreshCooldownUntil - Date.now()) / 1000);
+      if (left <= 0) {
+        window.clearInterval(globalCooldownTimer);
+        globalCooldownTimer = 0;
+      }
+      updateGlobalRefreshButton();
+    }, 1000);
+  }
+
+  function renderGlobalEmpty(message) {
+    statsWorldContent.textContent = "";
+    statsWorldContent.appendChild(makeStatsElement("p", "stats-empty", message));
+  }
+
+  function renderGlobalStats() {
+    const data = globalStatsData && typeof globalStatsData === "object" ? globalStatsData : null;
+    statsWorldContent.textContent = "";
+    if (!data) {
+      renderGlobalEmpty("Пока нет глобальной статистики. Нажмите «Обновить».");
+      return;
+    }
+
+    const totals = data.totals && typeof data.totals === "object" ? data.totals : {};
+    const totalUsers = globalCount(totals.total_users);
+    const totalGenerated = globalCount(totals.total_generated);
+    const totalLiked = globalCount(totals.total_liked);
+    const totalDownloaded = globalCount(totals.total_downloaded);
+    const totalShared = globalCount(totals.total_shared);
+    const likedPercent = totalGenerated > 0 ? formatPercent((totalLiked / totalGenerated) * 100) : formatPercent(0);
+
+    const summary = makeStatsElement("div", "stats-block");
+    summary.appendChild(makeStatsElement("h3", "", "Общие показатели"));
+    appendStatsRow(summary, "Всего пользователей", String(totalUsers));
+    appendStatsRow(summary, "Всего мемов (сгенерировано)", String(totalGenerated));
+    appendStatsRow(summary, "Лайков (от мемов)", totalLiked + " (" + likedPercent + ")");
+    appendStatsRow(summary, "Скачиваний", String(totalDownloaded));
+    appendStatsRow(summary, "Репостов", String(totalShared));
+    statsWorldContent.appendChild(summary);
+
+    const categories = data.categories && typeof data.categories === "object" ? data.categories : {};
+    const categoryKeys = STATS_CATEGORY_KEYS.slice();
+    Object.keys(categories)
+      .filter((key) => typeof key === "string" && key.length > 0 && key.length <= 32 && categoryKeys.indexOf(key) === -1)
+      .sort()
+      .forEach((key) => categoryKeys.push(key));
+
+    const categoriesBlock = makeStatsElement("div", "stats-block");
+    categoriesBlock.appendChild(makeStatsElement("h3", "", "Категории"));
+    categoryKeys.forEach((key) => {
+      const label = STATS_CATEGORY_LABELS[key] || key;
+      appendStatsRow(categoriesBlock, label, String(globalCount(categories[key])));
+    });
+    statsWorldContent.appendChild(categoriesBlock);
+
+    const topBlock = makeStatsElement("div", "stats-block");
+    topBlock.appendChild(makeStatsElement("h3", "", "Топ-15 активных"));
+    const topUsers = Array.isArray(data.top_users) ? data.top_users.slice(0, 15) : [];
+    if (topUsers.length === 0) {
+      topBlock.appendChild(makeStatsElement("p", "stats-empty", "Пока нет участников в топе."));
+    } else {
+      const list = makeStatsElement("div", "stats-top");
+      topUsers.forEach((entry, index) => {
+        const user = entry && typeof entry === "object" ? entry : {};
+        const row = makeStatsElement("div", "stats-top-row" + (user.is_me === true ? " is-me" : ""));
+        row.appendChild(makeStatsElement("span", "stats-top-rank", String(index + 1)));
+
+        const main = makeStatsElement("div", "stats-top-main");
+        const nameRow = makeStatsElement("div", "stats-top-name");
+        const nickname = String(user.nickname == null ? "" : user.nickname).trim() || "Аноним";
+        nameRow.appendChild(makeStatsElement("span", "stats-top-nick", nickname));
+        const tag = String(user.tag == null ? "" : user.tag).trim();
+        if (tag) {
+          nameRow.appendChild(makeStatsElement("span", "stats-top-tag", "#" + tag));
+        }
+        main.appendChild(nameRow);
+
+        const counts = makeStatsElement("div", "stats-top-counts");
+        [
+          ["Мемы", user.generated_count],
+          ["Лайки", user.liked_count],
+          ["Скач.", user.downloaded_count],
+          ["Репосты", user.shared_count]
+        ].forEach((pair) => {
+          const cell = makeStatsElement("span", "stats-top-count");
+          cell.appendChild(makeStatsElement("strong", "", String(globalCount(pair[1]))));
+          cell.appendChild(makeStatsElement("span", "", pair[0]));
+          counts.appendChild(cell);
+        });
+        main.appendChild(counts);
+        row.appendChild(main);
+        list.appendChild(row);
+      });
+      topBlock.appendChild(list);
+    }
+    statsWorldContent.appendChild(topBlock);
+  }
+
+  async function loadGlobalStats(force, manual) {
+    if (globalStatsLoading) {
+      return;
+    }
+    const now = Date.now();
+    if (manual) {
+      const left = Math.ceil((globalRefreshCooldownUntil - now) / 1000);
+      if (left > 0) {
+        showToast("Обновить можно через " + left + " с");
+        return;
+      }
+      globalRefreshCooldownUntil = now + GLOBAL_STATS_REFRESH_COOLDOWN_MS;
+      startGlobalCooldown();
+    }
+
+    globalStatsLoading = true;
+    if (!globalStatsData) {
+      statsWorldStatus.textContent = "Загружаем…";
+      renderGlobalEmpty("Загружаем мировую статистику…");
+    }
+
+    const result = await backendAdapter.getGlobalStats(Boolean(force));
+    globalStatsLoading = false;
+
+    if (result.ok) {
+      globalStatsData = result.data;
+      globalStatsAt = result.at || Date.now();
+      renderGlobalStats();
+      const me = result.data && result.data.me && typeof result.data.me === "object" ? result.data.me : {};
+      if (!statsNicknameDirty && (me.nickname === null || typeof me.nickname === "string")) {
+        writeNicknameCache(me.nickname || "");
+        statsNicknameInput.value = cachedNicknameForCurrentUid();
+      }
+      renderStatsProfile();
+      statsWorldStatus.textContent = result.cached
+        ? "Кэш · обновлено " + formatClock(globalStatsAt)
+        : "Обновлено " + formatClock(globalStatsAt);
+      return;
+    }
+
+    if (result.reason === "rate_limited") {
+      statsWorldStatus.textContent = "Слишком часто, попробуйте позже";
+      if (!globalStatsData) {
+        renderGlobalEmpty("Лимит запросов. Повторите через минуту.");
+      }
+      return;
+    }
+    if (result.reason === "busy") {
+      return;
+    }
+    statsWorldStatus.textContent = "Не удалось загрузить";
+    if (!globalStatsData) {
+      renderGlobalEmpty("Проверьте связь и нажмите «Обновить».");
+    }
+  }
+
+  async function refreshStatsIdentity() {
+    try {
+      await ensureAuthSession();
+    } catch (error) {
+    }
+    renderStatsProfile();
   }
 
   async function openStatsDialog() {
     closeFilters();
+    statsNicknameDirty = false;
+    clearNicknameError();
+    renderStatsProfile();
+    setStatsTab("mine");
     await renderStats();
     openDialog(statsDialog);
+    void refreshStatsIdentity();
+    void loadGlobalStats(false);
+  }
+
+  async function handleSaveNickname() {
+    const value = String(statsNicknameInput.value == null ? "" : statsNicknameInput.value).trim();
+    if (value && !NICKNAME_RE.test(value)) {
+      const message = "Ник: 2–20 символов — буквы, цифры, пробел или _";
+      showNicknameError(message);
+      showToast(message);
+      return;
+    }
+
+    statsNicknameSave.disabled = true;
+    const previousLabel = statsNicknameSave.textContent;
+    statsNicknameSave.textContent = "Сохраняем…";
+    const result = await backendAdapter.saveStatsNickname(value);
+    statsNicknameSave.disabled = false;
+    statsNicknameSave.textContent = previousLabel;
+
+    if (result.ok) {
+      writeNicknameCache(value);
+      statsNicknameDirty = false;
+      statsNicknameInput.value = value;
+      clearNicknameError();
+      showToast(value ? "Ник сохранён" : "Ник сброшен: Аноним");
+      globalStatsData = null;
+      globalStatsAt = 0;
+      backendAdapter.invalidateGlobalStats();
+      if (statsTab === "world") {
+        void loadGlobalStats(false);
+      }
+      return;
+    }
+    if (result.reason === "rate_limited") {
+      showToast("Слишком часто. Ник не сохранён, попробуйте позже.");
+      return;
+    }
+    if (result.reason === "busy") {
+      showToast("Синхронизация уже идёт, повторите через секунду.");
+      return;
+    }
+    if (result.reason === "invalid_nickname") {
+      showNicknameError("Ник не подходит по формату");
+      showToast("Ник не подходит по формату");
+      return;
+    }
+    showToast("Не удалось сохранить ник. Проверьте связь.");
   }
 
   async function resetStatistics() {
@@ -9948,6 +10860,32 @@
       if (event.target === statsDialog) {
         closeDialog(statsDialog);
       }
+    });
+    statsTabMine.addEventListener("click", () => setStatsTab("mine"));
+    statsTabWorld.addEventListener("click", () => setStatsTab("world"));
+    statsWorldRefresh.addEventListener("click", () => {
+      void loadGlobalStats(true, true);
+    });
+    statsNicknameInput.addEventListener("input", () => {
+      statsNicknameDirty = true;
+      clearNicknameError();
+    });
+    statsNicknameSave.addEventListener("click", () => {
+      void handleSaveNickname();
+    });
+    statsNicknameInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        void handleSaveNickname();
+      }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") {
+        void backendAdapter.flushStats({ keepalive: true });
+      }
+    });
+    window.addEventListener("pagehide", () => {
+      void backendAdapter.flushStats({ keepalive: true });
     });
 
     dictFileInput.addEventListener("change", () => {
