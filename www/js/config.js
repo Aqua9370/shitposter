@@ -69,6 +69,33 @@
     "tatoeba": "Предложения Tatoeba"
   });
 
+  function normalizeBgMode(value) {
+    return BG_MODES.has(value) ? value : "standard";
+  }
+
+  function normalizeTextMode(value) {
+    return TEXT_MODES.has(value) ? value : "dict";
+  }
+
+  function deriveTextPos(top, bottom) {
+    const hasTop = String(top == null ? "" : top).trim() !== "";
+    const hasBottom = String(bottom == null ? "" : bottom).trim() !== "";
+    if (hasTop && hasBottom) {
+      return "both";
+    }
+    if (hasTop) {
+      return "top";
+    }
+    if (hasBottom) {
+      return "bottom";
+    }
+    return "both";
+  }
+
+  function normalizeTextPos(value, top, bottom) {
+    return TEXT_LINES.has(value) ? value : deriveTextPos(top, bottom);
+  }
+
   const EMOJI_LIST = Object.freeze([
     { id: "joy", char: "😂", customImg: null },
     { id: "skull", char: "💀", customImg: null },
@@ -219,6 +246,10 @@ export {
   GRAMMAR_CACHE_LIMIT,
   DEFAULT_DICTIONARY,
   RAIL_ICONS,
+  normalizeBgMode,
+  normalizeTextMode,
+  deriveTextPos,
+  normalizeTextPos,
   renderEmojiItem,
   setRailIcon
 };
