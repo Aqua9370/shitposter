@@ -229,6 +229,67 @@
     }
   }
 
+  .words-toggle {
+    display: none;
+  }
+
+  .words-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 6px;
+    width: 100%;
+  }
+
+  .words-controls .filter-select {
+    width: 100%;
+    height: 44px;
+    padding-right: 26px;
+  }
+
+  .words-hint {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 8px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    white-space: normal;
+  }
+
+  @media (min-width: 769px) {
+    .words-toggle {
+      display: inline-flex;
+    }
+
+    .words-controls {
+      position: fixed;
+      top: calc(var(--header-h) + 8px);
+      right: calc(12px + var(--safe-right));
+      z-index: 70;
+      display: none;
+      width: 290px;
+      padding: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 14px;
+      background: rgba(18, 18, 18, 0.97);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+    }
+
+    .words-open .words-controls {
+      display: grid;
+    }
+
+    .words-controls .filter-select {
+      height: 38px;
+      padding-right: 22px;
+    }
+
+    .words-hint {
+      font-size: 9px;
+    }
+  }
+
   .segmented {
     display: flex;
     flex: 0 0 auto;
@@ -2194,9 +2255,27 @@
       flex: 1 1 auto;
     }
 
+    .toolbar .words-controls {
+      width: 100%;
+      gap: 6px;
+    }
+
+    .toolbar .words-controls .filter-select {
+      height: 44px;
+      padding-right: 26px;
+    }
+
+    .toolbar .words-hint {
+      font-size: 9px;
+    }
+
     .toolbar .tool-button {
       width: 100%;
       height: 44px;
+    }
+
+    .toolbar .words-toggle {
+      display: none;
     }
 
     .filters-toggle {
@@ -2984,6 +3063,38 @@
           <path d="m6 9 6 6 6-6"></path>
         </svg>
       </label>
+      <button type="button" class="tool-button words-toggle" id="wordsToggle" aria-expanded="false" aria-controls="wordsPanel" title="Количество слов в строках">
+        Слова
+      </button>
+      <div class="words-controls" id="wordsPanel" role="group" aria-label="Количество слов в верхней и нижней строках">
+        <label class="filter-select" title="Сколько слов генерировать в верхней строке">
+          <span class="filter-select-label">Слов сверху</span>
+          <select id="wordsTopSelect" aria-label="Количество слов сверху">
+            <option value="0">Авто</option>
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+          </select>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"></path>
+          </svg>
+        </label>
+        <label class="filter-select" title="Сколько слов генерировать в нижней строке">
+          <span class="filter-select-label">Слов снизу</span>
+          <select id="wordsBottomSelect" aria-label="Количество слов снизу">
+            <option value="0">Авто</option>
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+          </select>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"></path>
+          </svg>
+        </label>
+        <p class="words-hint">Работает для словарных режимов и согласованных фраз.</p>
+      </div>
       <label class="filter-select" title="Режим генерации фона">
         <span class="filter-select-label">Фон</span>
         <select id="backgroundModeSelect" aria-label="Режим генерации фона">
@@ -3283,6 +3394,8 @@
   const STORAGE_SUPA_SESSION = "babel_supa_session";
   const STORAGE_STATS_PENDING = "babylon.statsPending.v1";
   const STORAGE_NICKNAME = "babylon.nickname.v1";
+  const STORAGE_WORDS_TOP = "babel_words_top";
+  const STORAGE_WORDS_BOTTOM = "babel_words_bottom";
   const AUTH_EXPIRY_MARGIN_SEC = 60;
   const LEGACY_DICT_KEY = "babylonMemeDictionary.v1";
 
@@ -3306,6 +3419,7 @@
   const TEXT_SOURCES = new Set(["dict", "grammar", "tatoeba", "custom"]);
   const LONG_TEXT_MODES = new Set(["grammar", "tatoeba"]);
   const TEXT_LINES = new Set(["both", "top", "bottom"]);
+  const WORD_COUNTS = new Set([1, 2, 3, 4]);
 
   const BG_LABELS = Object.freeze({
     "standard": "Стандартный",
@@ -3438,6 +3552,10 @@
   const modeButtons = Array.from(document.querySelectorAll("[data-mode]"));
   const linesButtons = Array.from(document.querySelectorAll("[data-lines]"));
   const textSourceSelect = document.getElementById("textSourceSelect");
+  const wordsTopSelect = document.getElementById("wordsTopSelect");
+  const wordsBottomSelect = document.getElementById("wordsBottomSelect");
+  const wordsToggle = document.getElementById("wordsToggle");
+  const wordsPanel = document.getElementById("wordsPanel");
   const backgroundModeSelect = document.getElementById("backgroundModeSelect");
   const dictButton = document.getElementById("dictButton");
   const likedFilterButton = document.getElementById("likedFilter");
@@ -5096,6 +5214,8 @@
   let mode = "dict";
   let textSource = "dict";
   let textLines = "both";
+  let wordsTop = 0;
+  let wordsBottom = 0;
   let backgroundMode = "standard";
   let dictionary = DEFAULT_DICTIONARY.slice();
   let dictIsCustom = false;
@@ -5108,6 +5228,8 @@
   let grammarPromise = null;
   let grammarPhraseCache = new Map();
   let grammarRecentFirst = [];
+  let grammarFixedPhraseCache = new Map();
+  let grammarFixedRecentFirst = [];
   const GRAMMAR_RECENT_LIMIT = 64;
   const GRAMMAR_CACHE_LIMIT = 500;
   let likedSeeds = new Set();
@@ -5317,6 +5439,33 @@
       text = text.slice(0, 63) + "…";
     }
     return text;
+  }
+
+  function normalizeWordCount(value) {
+    const count = Number(value);
+    return WORD_COUNTS.has(count) ? count : 0;
+  }
+
+  function dictionaryWordsLine(seedString, salt, count) {
+    const randInt = createRandInt(seedString, salt);
+    const source = dictionary.length > 0 ? dictionary : DEFAULT_DICTIONARY;
+    const parts = [];
+    let best = null;
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      parts.length = 0;
+      for (let i = 0; i < count; i += 1) {
+        parts.push(source[randInt(0, source.length - 1)]);
+      }
+      const text = parts.join(" ").replace(/\s+/g, " ").trim();
+      if (!best || text.length < best.length) {
+        best = text;
+      }
+      if (text.length <= MAX_CAPTION_CHARS) {
+        best = text;
+        break;
+      }
+    }
+    return best || "А";
   }
 
   const GRAMMAR_CASE_INDEX = Object.freeze({
@@ -5799,6 +5948,354 @@
     return best;
   }
 
+  function grammarFixedNoun(index, randInt, caseIndex, used) {
+    if (!index || !index.nouns || !Array.isArray(index.nouns.all) || index.nouns.all.length === 0) {
+      return null;
+    }
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      const noun = index.nouns.all[randInt(0, index.nouns.all.length - 1)];
+      if (!grammarReserve(used, noun[2][0])) {
+        continue;
+      }
+      return {
+        text: noun[2][caseIndex],
+        gender: noun[0],
+        animacy: noun[1],
+        first: noun[2][caseIndex]
+      };
+    }
+    return null;
+  }
+
+  function grammarFixedAdjective(index, randInt, gender, caseIndex, animacy, used) {
+    const pool = index.adjectives && index.adjectives[gender];
+    if (!Array.isArray(pool) || pool.length === 0) {
+      return null;
+    }
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const adjective = pool[randInt(0, pool.length - 1)];
+      if (!grammarReserve(used, adjective[0][0])) {
+        continue;
+      }
+      const form = gender === "m" && caseIndex === GRAMMAR_CASE_INDEX.ACC
+        ? (animacy === "anim" ? adjective[3] : adjective[0][3])
+        : adjective[GRAMMAR_GENDER_INDEX[gender]][caseIndex];
+      return form;
+    }
+    return null;
+  }
+
+  function grammarFixedAdjNoun(index, randInt, caseIndex, used) {
+    const noun = grammarFixedNoun(index, randInt, caseIndex, used);
+    if (!noun) {
+      return null;
+    }
+    const adjective = grammarFixedAdjective(index, randInt, noun.gender, caseIndex, noun.animacy, used);
+    if (!adjective) {
+      return null;
+    }
+    return {
+      text: adjective + " " + noun.text,
+      gender: noun.gender,
+      first: adjective
+    };
+  }
+
+  function grammarFixedPP(index, randInt, used, allowAdj) {
+    const group = grammarPick(GRAMMAR_PREPOSITIONS, randInt);
+    if (!group) {
+      return null;
+    }
+    const preposition = group.words[randInt(0, group.words.length - 1)];
+    const np = allowAdj
+      ? grammarFixedAdjNoun(index, randInt, group.caseIndex, used)
+      : grammarFixedNoun(index, randInt, group.caseIndex, used);
+    if (!np) {
+      return null;
+    }
+    const prepositionWord = grammarPrepositionWord(preposition, np.first);
+    return {
+      text: prepositionWord + " " + np.text,
+      first: prepositionWord
+    };
+  }
+
+  function grammarFixedVerb(index, randInt, management, used) {
+    return grammarVerb(index, randInt, management, used);
+  }
+
+  function grammarFixedInfinitive(verb, randInt) {
+    if (!verb) {
+      return null;
+    }
+    return Boolean(verb[3]) && randInt(1, 100) <= 45 ? verb[3] : verb[0];
+  }
+
+  function grammarFixedOne(index, randInt, used) {
+    if (randInt(0, 1) === 0) {
+      const noun = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      return noun ? noun.text : null;
+    }
+    const verb = grammarFixedVerb(index, randInt, null, used);
+    return grammarFixedInfinitive(verb, randInt);
+  }
+
+  function grammarFixedTwo(index, randInt, used) {
+    const variant = randInt(0, 4);
+    if (variant === 0) {
+      const phrase = grammarFixedAdjNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      return phrase ? phrase.text : null;
+    }
+    if (variant === 1) {
+      const first = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      if (!first) {
+        return null;
+      }
+      const second = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.GEN, used);
+      return second ? first.text + " " + second.text : null;
+    }
+    if (variant === 2) {
+      const subject = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      if (!subject) {
+        return null;
+      }
+      const verb = grammarFixedVerb(index, randInt, null, used);
+      if (!verb) {
+        return null;
+      }
+      const past = randInt(1, 100) <= 55;
+      return subject.text + " " + grammarVerbWord(verb, past, subject.gender);
+    }
+    if (variant === 3) {
+      const adverb = grammarAdverb(index, randInt, used);
+      if (!adverb) {
+        return null;
+      }
+      const verb = grammarFixedVerb(index, randInt, null, used);
+      const verbWord = grammarFixedInfinitive(verb, randInt);
+      return verbWord ? adverb + " " + verbWord : null;
+    }
+    const verb = grammarFixedVerb(index, randInt, "tran", used);
+    const verbWord = grammarFixedInfinitive(verb, randInt);
+    if (!verbWord) {
+      return null;
+    }
+    const object = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.ACC, used);
+    return object ? verbWord + " " + object.text : null;
+  }
+
+  function grammarFixedThree(index, randInt, used) {
+    const variant = randInt(0, 4);
+    if (variant === 0) {
+      const pp = grammarFixedPP(index, randInt, used, false);
+      if (!pp) {
+        return null;
+      }
+      const noun = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      return noun ? pp.text + " " + noun.text : null;
+    }
+    if (variant === 1) {
+      const noun = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      if (!noun) {
+        return null;
+      }
+      const pp = grammarFixedPP(index, randInt, used, false);
+      return pp ? noun.text + " " + pp.text : null;
+    }
+    if (variant === 2) {
+      const subject = grammarFixedAdjNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      if (!subject) {
+        return null;
+      }
+      const verb = grammarFixedVerb(index, randInt, null, used);
+      if (!verb) {
+        return null;
+      }
+      const past = randInt(1, 100) <= 55;
+      return subject.text + " " + grammarVerbWord(verb, past, subject.gender);
+    }
+    if (variant === 3) {
+      const subject = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      if (!subject) {
+        return null;
+      }
+      const adverb = grammarAdverb(index, randInt, used);
+      if (!adverb) {
+        return null;
+      }
+      const verb = grammarFixedVerb(index, randInt, null, used);
+      if (!verb) {
+        return null;
+      }
+      const past = randInt(1, 100) <= 55;
+      return subject.text + " " + adverb + " " + grammarVerbWord(verb, past, subject.gender);
+    }
+    const verb = grammarFixedVerb(index, randInt, "tran", used);
+    const verbWord = grammarFixedInfinitive(verb, randInt);
+    if (!verbWord) {
+      return null;
+    }
+    const object = grammarFixedAdjNoun(index, randInt, GRAMMAR_CASE_INDEX.ACC, used);
+    return object ? verbWord + " " + object.text : null;
+  }
+
+  function grammarFixedFour(index, randInt, used) {
+    const variant = randInt(0, 3);
+    if (variant === 0) {
+      const subject = grammarFixedAdjNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      if (!subject) {
+        return null;
+      }
+      const pp = grammarFixedPP(index, randInt, used, false);
+      return pp ? subject.text + " " + pp.text : null;
+    }
+    if (variant === 1) {
+      const subject = grammarFixedAdjNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      if (!subject) {
+        return null;
+      }
+      const adverb = grammarAdverb(index, randInt, used);
+      if (!adverb) {
+        return null;
+      }
+      const verb = grammarFixedVerb(index, randInt, null, used);
+      if (!verb) {
+        return null;
+      }
+      const past = randInt(1, 100) <= 55;
+      return subject.text + " " + adverb + " " + grammarVerbWord(verb, past, subject.gender);
+    }
+    if (variant === 2) {
+      const subject = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      if (!subject) {
+        return null;
+      }
+      const verb = grammarFixedVerb(index, randInt, "tran", used);
+      if (!verb) {
+        return null;
+      }
+      const past = randInt(1, 100) <= 55;
+      const verbWord = grammarVerbWord(verb, past, subject.gender);
+      const object = grammarFixedAdjNoun(index, randInt, GRAMMAR_CASE_INDEX.ACC, used);
+      return object ? subject.text + " " + verbWord + " " + object.text : null;
+    }
+    const pp = grammarFixedPP(index, randInt, used, true);
+    if (!pp) {
+      return null;
+    }
+    const noun = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+    return noun ? pp.text + " " + noun.text : null;
+  }
+
+  const GRAMMAR_FIXED_STRUCTURES = Object.freeze({
+    1: Object.freeze([grammarFixedOne]),
+    2: Object.freeze([grammarFixedTwo]),
+    3: Object.freeze([grammarFixedThree]),
+    4: Object.freeze([grammarFixedFour])
+  });
+
+  function grammarGenerateFixedLine(index, randInt, used, wordCount, forbiddenFirst) {
+    const builders = GRAMMAR_FIXED_STRUCTURES[wordCount];
+    if (!Array.isArray(builders) || builders.length === 0) {
+      return null;
+    }
+    for (let attempt = 0; attempt < 64; attempt += 1) {
+      const local = new Set(used);
+      const text = builders[randInt(0, builders.length - 1)](index, randInt, local);
+      if (!text) {
+        continue;
+      }
+      const clean = text.replace(/\s+/g, " ").trim();
+      const words = clean ? clean.split(" ") : [];
+      if (words.length !== wordCount) {
+        continue;
+      }
+      const first = words[0];
+      if (forbiddenFirst && first === forbiddenFirst) {
+        continue;
+      }
+      return { text: clean, used: local, first };
+    }
+    return null;
+  }
+
+  function grammarFixedPhrasePair(seedString) {
+    const cacheKey = String(seedString) + "|w:" + wordsTop + ":" + wordsBottom;
+    const cached = grammarFixedPhraseCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    const index = grammarIndex;
+    const fallback = () => ({
+      top: wordsTop
+        ? dictionaryWordsLine(seedString, 0x6772616d, wordsTop)
+        : dictionaryLine(seedString, 0x6772616d),
+      bottom: wordsBottom
+        ? dictionaryWordsLine(seedString, 0x6772626d, wordsBottom)
+        : dictionaryLine(seedString, 0x6772626d)
+    });
+    if (
+      !index ||
+      index.verbs.length === 0 ||
+      index.adverbs.length === 0 ||
+      index.nouns.all.length === 0 ||
+      index.adjectives.m.length === 0
+    ) {
+      return fallback();
+    }
+
+    const topChoices = [0, 1, 2, 4, 5];
+    const bottomChoices = [0, 1, 2, 3, 4, 5];
+    let pair = null;
+    let first = "";
+    for (let attempt = 0; attempt < 32; attempt += 1) {
+      const attemptSeed = attempt === 0
+        ? seedString
+        : String(seedString) + "|grammar|w|" + wordsTop + ":" + wordsBottom + "|" + attempt;
+      const randInt = createRandInt(attemptSeed, 0x70616465);
+      const top = wordsTop
+        ? grammarGenerateFixedLine(index, randInt, new Set(), wordsTop, null)
+        : grammarGenerateLine(index, randInt, new Set(), topChoices, null);
+      if (!top) {
+        continue;
+      }
+      const candidateFirst = top.text.split(" ")[0];
+      if (grammarFixedRecentFirst.includes(candidateFirst)) {
+        continue;
+      }
+      const bottom = wordsBottom
+        ? grammarGenerateFixedLine(index, randInt, top.used, wordsBottom, candidateFirst)
+        : grammarGenerateLine(index, randInt, top.used, bottomChoices, candidateFirst);
+      if (!bottom) {
+        continue;
+      }
+      first = candidateFirst;
+      pair = { top: top.text, bottom: bottom.text };
+      break;
+    }
+
+    if (!pair) {
+      pair = fallback();
+      first = pair.top.split(" ")[0];
+    }
+
+    grammarFixedRecentFirst.push(first);
+    while (grammarFixedRecentFirst.length > GRAMMAR_RECENT_LIMIT) {
+      grammarFixedRecentFirst.shift();
+    }
+    grammarFixedPhraseCache.set(cacheKey, pair);
+    while (grammarFixedPhraseCache.size > GRAMMAR_CACHE_LIMIT) {
+      const oldest = grammarFixedPhraseCache.keys().next();
+      if (oldest.done) {
+        break;
+      }
+      grammarFixedPhraseCache.delete(oldest.value);
+    }
+    return pair;
+  }
+
+
   function grammarPhrasePair(seedString) {
     const cacheKey = String(seedString);
     const cached = grammarPhraseCache.get(cacheKey);
@@ -5895,9 +6392,19 @@
   function getMemeText(seedString) {
     if (mode === "babylon") {
       const seed = BigInt(seedString);
+      if (!wordsTop && !wordsBottom) {
+        return {
+          top: babylonText(seed),
+          bottom: babylonText(seed + LOWER_OFFSET)
+        };
+      }
       return {
-        top: babylonText(seed),
-        bottom: babylonText(seed + LOWER_OFFSET)
+        top: wordsTop
+          ? dictionaryWordsLine(seedString, 0x1d1c7, wordsTop)
+          : babylonText(seed),
+        bottom: wordsBottom
+          ? dictionaryWordsLine(seedString, 0x2e2d8, wordsBottom)
+          : babylonText(seed + LOWER_OFFSET)
       };
     }
 
@@ -5909,16 +6416,29 @@
     }
 
     if (mode === "grammar") {
-      return grammarPhrasePair(seedString);
+      if (!wordsTop && !wordsBottom) {
+        return grammarPhrasePair(seedString);
+      }
+      return grammarFixedPhrasePair(seedString);
     }
 
     if (mode === "tatoeba") {
       return tatoebaPhrasePair(seedString);
     }
 
+    if (!wordsTop && !wordsBottom) {
+      return {
+        top: dictionaryLine(seedString, 0x1d1c7),
+        bottom: dictionaryLine(seedString, 0x2e2d8)
+      };
+    }
     return {
-      top: dictionaryLine(seedString, 0x1d1c7),
-      bottom: dictionaryLine(seedString, 0x2e2d8)
+      top: wordsTop
+        ? dictionaryWordsLine(seedString, 0x1d1c7, wordsTop)
+        : dictionaryLine(seedString, 0x1d1c7),
+      bottom: wordsBottom
+        ? dictionaryWordsLine(seedString, 0x2e2d8, wordsBottom)
+        : dictionaryLine(seedString, 0x2e2d8)
     };
   }
 
@@ -6638,7 +7158,8 @@
   }
 
   function renderKeyFor(seedString) {
-    return seedString + "|" + backgroundMode + "|" + mode + "|" + textSource + "|" + textLines + "|" + String(dictVersion);
+    return seedString + "|" + backgroundMode + "|" + mode + "|" + textSource + "|" + textLines +
+      "|" + String(wordsTop) + "|" + String(wordsBottom) + "|" + String(dictVersion);
   }
 
   function paintEntry(entry) {
@@ -7186,6 +7707,21 @@
       button.classList.toggle("active", active);
       button.setAttribute("aria-checked", String(active));
     });
+  }
+
+  function updateWordsUI() {
+    if (wordsTopSelect) {
+      wordsTopSelect.value = String(wordsTop);
+    }
+    if (wordsBottomSelect) {
+      wordsBottomSelect.value = String(wordsBottom);
+    }
+    if (wordsToggle) {
+      const topLabel = wordsTop ? String(wordsTop) : "Авто";
+      const bottomLabel = wordsBottom ? String(wordsBottom) : "Авто";
+      wordsToggle.title = "Слов сверху: " + topLabel + ", снизу: " + bottomLabel;
+      wordsToggle.setAttribute("aria-label", "Количество слов: сверху " + topLabel + ", снизу " + bottomLabel);
+    }
   }
 
   function updateLikedFilterUI() {
@@ -10476,6 +11012,31 @@
     );
   }
 
+  function setWordsCount(side, value) {
+    const count = normalizeWordCount(value);
+    if (side === "top") {
+      if (wordsTop === count) {
+        updateWordsUI();
+        return;
+      }
+      wordsTop = count;
+      safeStorage.set(STORAGE_WORDS_TOP, String(count));
+    } else {
+      if (wordsBottom === count) {
+        updateWordsUI();
+        return;
+      }
+      wordsBottom = count;
+      safeStorage.set(STORAGE_WORDS_BOTTOM, String(count));
+    }
+    updateWordsUI();
+    redrawAllCards();
+    showToast(
+      (side === "top" ? "Слов сверху: " : "Слов снизу: ") +
+      (count ? String(count) : "авто")
+    );
+  }
+
   function setOnlyLiked(value) {
     if (onlyLiked === value) {
       closeFilters();
@@ -10529,7 +11090,7 @@
     const top = textPos === "bottom" ? "" : normalizeCaption(source.top);
     const bottom = textPos === "top" ? "" : normalizeCaption(source.bottom);
     const state = override
-      ? ["override", String(entry.seed), top, bottom, textPos, bg].join("\u0001")
+      ? ["override", String(entry.seed), top, bottom, textPos, bg, wordsTop, wordsBottom].join("\u0001")
       : [
           "card",
           String(entry.seed),
@@ -10539,7 +11100,9 @@
           bg,
           mode,
           textSource,
-          String(dictVersion)
+          String(dictVersion),
+          wordsTop,
+          wordsBottom
         ].join("\u0001");
     const next = xmur3("meme-file|" + state);
     const first = (next() >>> 0).toString(36).padStart(7, "0");
@@ -10602,10 +11165,21 @@
   function setFilters(open) {
     app.classList.toggle("filters-open", open);
     filtersToggle.setAttribute("aria-expanded", String(open));
+    if (!open) {
+      setWordsPanel(false);
+    }
   }
 
   function closeFilters() {
     setFilters(false);
+  }
+
+  function setWordsPanel(open) {
+    if (!app || !wordsToggle) {
+      return;
+    }
+    app.classList.toggle("words-open", open);
+    wordsToggle.setAttribute("aria-expanded", String(open));
   }
 
   /* ============ DIALOGS ============ */
@@ -10644,6 +11218,10 @@
         closeDialog(dialogs[index]);
         return true;
       }
+    }
+    if (app.classList.contains("words-open")) {
+      setWordsPanel(false);
+      return true;
     }
     if (app.classList.contains("filters-open")) {
       closeFilters();
@@ -10768,6 +11346,14 @@
       applyTextSource(textSourceSelect.value);
     });
 
+    wordsTopSelect.addEventListener("change", () => {
+      setWordsCount("top", wordsTopSelect.value);
+    });
+
+    wordsBottomSelect.addEventListener("change", () => {
+      setWordsCount("bottom", wordsBottomSelect.value);
+    });
+
     linesButtons.forEach((button) => {
       button.addEventListener("click", () => setTextLines(button.dataset.lines));
     });
@@ -10790,6 +11376,9 @@
     dictButton.addEventListener("click", openDictDialog);
     filtersToggle.addEventListener("click", () => {
       setFilters(!app.classList.contains("filters-open"));
+    });
+    wordsToggle.addEventListener("click", () => {
+      setWordsPanel(!app.classList.contains("words-open"));
     });
 
     seedForm.addEventListener("submit", handleSeedSubmit);
@@ -11084,6 +11673,16 @@
     });
 
     document.addEventListener("pointerdown", (event) => {
+      if (!app.classList.contains("words-open")) {
+        return;
+      }
+      if (wordsPanel.contains(event.target) || wordsToggle.contains(event.target)) {
+        return;
+      }
+      setWordsPanel(false);
+    });
+
+    document.addEventListener("pointerdown", (event) => {
       if (!app.classList.contains("filters-open")) {
         return;
       }
@@ -11183,6 +11782,8 @@
   if (TEXT_LINES.has(storedLines)) {
     textLines = storedLines;
   }
+  wordsTop = normalizeWordCount(safeStorage.get(STORAGE_WORDS_TOP));
+  wordsBottom = normalizeWordCount(safeStorage.get(STORAGE_WORDS_BOTTOM));
   const storedBg = safeStorage.get(STORAGE_BG_MODE);
   if (BG_MODES.has(storedBg)) {
     backgroundMode = storedBg;
@@ -11218,6 +11819,7 @@
   updateModeUI();
   updateTextSourceUI();
   updateLinesUI();
+  updateWordsUI();
   updateLikedFilterUI();
   updateTabUI();
   updateCommunityFilterUI();
