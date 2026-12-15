@@ -48,7 +48,8 @@ function renderMeme(canvas, seedString, options) {
 
 function renderKeyFor(seedString) {
   return seedString + "|" + state.backgroundMode + "|" + state.mode + "|" + state.textSource + "|" + state.textLines +
-    "|" + String(state.wordsTop) + "|" + String(state.wordsBottom) + "|" + String(state.dictVersion);
+    "|" + String(state.wordsTop) + "|" + String(state.wordsBottom) + "|" + String(state.dictVersion) +
+    "|" + (state.grammarWithNames ? "names" : "plain");
 }
 
 function clearIncomingOverride() {

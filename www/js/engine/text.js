@@ -77,6 +77,14 @@ import { createRandInt } from "./prng.js";
     return WORD_COUNTS.has(count) ? count : 0;
   }
 
+  function stripTrailingPeriod(text) {
+    let value = String(text == null ? "" : text).replace(/\s+$/, "");
+    if (value.endsWith(".") && !value.endsWith("..")) {
+      value = value.slice(0, -1).replace(/\s+$/, "");
+    }
+    return value;
+  }
+
   function dictionaryWordsLine(seedString, salt, count) {
     const randInt = createRandInt(seedString, salt);
     const source = state.dictionary.length > 0 ? state.dictionary : DEFAULT_DICTIONARY;
@@ -235,7 +243,38 @@ import { createRandInt } from "./prng.js";
       });
     }
 
-    return { nouns, adjectives, adverbs, verbs, verbsTran, verbsIntr };
+    const names = { all: [], m: [], f: [] };
+    if (Array.isArray(data.names)) {
+      data.names.forEach((item) => {
+        if (!Array.isArray(item) || item.length < 3) {
+          return;
+        }
+        const gender = item[0];
+        const animacy = item[1];
+        const forms = item[2];
+        if (gender !== "m" && gender !== "f") {
+          return;
+        }
+        if (animacy !== "anim") {
+          return;
+        }
+        if (!Array.isArray(forms) || forms.length !== 6) {
+          return;
+        }
+        if (forms.some((form) => typeof form !== "string" || form.length === 0)) {
+          return;
+        }
+        const entry = {
+          gender,
+          forms,
+          rootKey: typeof item[3] === "string" ? item[3] : ""
+        };
+        names[gender].push(entry);
+        names.all.push(entry);
+      });
+    }
+
+    return { nouns, adjectives, adverbs, verbs, verbsTran, verbsIntr, names };
   }
 
   function grammarRootKey(word) {
@@ -264,16 +303,42 @@ import { createRandInt } from "./prng.js";
     return list[randInt(0, list.length - 1)];
   }
 
-  function grammarNP(index, randInt, caseIndex, allowAdj, used) {
+  function grammarNameEntry(index, randInt, used) {
+    const pool = index && index.names ? index.names.all : null;
+    if (!Array.isArray(pool) || pool.length === 0) {
+      return null;
+    }
+    for (let attempt = 0; attempt < 14; attempt += 1) {
+      const candidate = pool[randInt(0, pool.length - 1)];
+      const key = candidate.rootKey || grammarRootKey(candidate.forms[0]);
+      if (grammarReserve(used, key)) {
+        return candidate;
+      }
+    }
+    const fallback = pool[randInt(0, pool.length - 1)];
+    used.add(fallback.rootKey || grammarRootKey(fallback.forms[0]));
+    return fallback;
+  }
+
+  function grammarNP(index, randInt, caseIndex, allowAdj, used, forceName) {
     if (!index || !Array.isArray(index.nouns.all) || index.nouns.all.length === 0) {
       return null;
     }
     let noun = null;
-    for (let attempt = 0; attempt < 10; attempt += 1) {
-      const candidate = index.nouns.all[randInt(0, index.nouns.all.length - 1)];
-      if (grammarReserve(used, candidate[2][0])) {
-        noun = candidate;
-        break;
+    let usedName = null;
+    if (forceName) {
+      usedName = grammarNameEntry(index, randInt, used);
+      if (usedName) {
+        noun = [usedName.gender, "anim", usedName.forms];
+      }
+    }
+    if (!noun) {
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        const candidate = index.nouns.all[randInt(0, index.nouns.all.length - 1)];
+        if (grammarReserve(used, candidate[2][0])) {
+          noun = candidate;
+          break;
+        }
       }
     }
     if (!noun) {
@@ -308,7 +373,8 @@ import { createRandInt } from "./prng.js";
     return {
       text,
       gender,
-      first: (adjectiveForm || nounForm).split(" ")[0]
+      first: (adjectiveForm || nounForm).split(" ")[0],
+      isName: Boolean(usedName)
     };
   }
 
@@ -339,13 +405,13 @@ import { createRandInt } from "./prng.js";
     return preposition;
   }
 
-  function grammarPP(index, randInt, used) {
+  function grammarPP(index, randInt, used, forceName) {
     const group = grammarPick(GRAMMAR_PREPOSITIONS, randInt);
     if (!group) {
       return null;
     }
     const preposition = group.words[randInt(0, group.words.length - 1)];
-    const np = grammarNP(index, randInt, group.caseIndex, true, used);
+    const np = grammarNP(index, randInt, group.caseIndex, true, used, forceName);
     if (!np) {
       return null;
     }
@@ -395,8 +461,8 @@ import { createRandInt } from "./prng.js";
     return verb[1];
   }
 
-  function grammarStructureSubjectVerbTail(index, randInt, used) {
-    const subject = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.NOM, true, used);
+  function grammarStructureSubjectVerbTail(index, randInt, used, forceName) {
+    const subject = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.NOM, true, used, forceName);
     if (!subject) {
       return null;
     }
@@ -408,15 +474,15 @@ import { createRandInt } from "./prng.js";
     const verbWord = grammarVerbWord(verb, past, subject.gender);
     const adverb = randInt(1, 100) <= 35 ? grammarAdverb(index, randInt, used) : null;
     const tail = verb[4] === "tran"
-      ? grammarNP(index, randInt, GRAMMAR_CASE_INDEX.ACC, true, used)
-      : grammarPP(index, randInt, used);
+      ? grammarNP(index, randInt, GRAMMAR_CASE_INDEX.ACC, true, used, false)
+      : grammarPP(index, randInt, used, false);
     if (!tail) {
       return null;
     }
     return subject.text + (adverb ? " " + adverb : "") + " " + verbWord + " " + tail.text;
   }
 
-  function grammarStructureInfinitive(index, randInt, used) {
+  function grammarStructureInfinitive(index, randInt, used, forceName) {
     const adverb = randInt(1, 100) <= 35 ? grammarAdverb(index, randInt, used) : null;
     const verb = grammarVerb(index, randInt, null, used);
     if (!verb) {
@@ -431,19 +497,19 @@ import { createRandInt } from "./prng.js";
     parts.push(verbWord);
 
     if (verb[4] === "tran") {
-      const object = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.ACC, true, used);
+      const object = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.ACC, true, used, forceName);
       if (!object) {
         return null;
       }
       parts.push(object.text);
       if (randInt(1, 100) <= 45) {
-        const pp = grammarPP(index, randInt, used);
+        const pp = grammarPP(index, randInt, used, false);
         if (pp) {
           parts.push(pp.text);
         }
       }
     } else {
-      const pp = grammarPP(index, randInt, used);
+      const pp = grammarPP(index, randInt, used, forceName);
       if (!pp) {
         return null;
       }
@@ -452,24 +518,24 @@ import { createRandInt } from "./prng.js";
     return parts.join(" ");
   }
 
-  function grammarStructureBarePair(index, randInt, used) {
-    const subject = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.NOM, true, used);
+  function grammarStructureBarePair(index, randInt, used, forceName) {
+    const subject = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.NOM, true, used, forceName);
     if (!subject) {
       return null;
     }
-    const pp = grammarPP(index, randInt, used);
+    const pp = grammarPP(index, randInt, used, false);
     if (!pp) {
       return null;
     }
     return subject.text + " " + pp.text;
   }
 
-  function grammarStructureInverted(index, randInt, used) {
-    const subject = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.NOM, true, used);
+  function grammarStructureInverted(index, randInt, used, forceName) {
+    const subject = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.NOM, true, used, forceName);
     if (!subject) {
       return null;
     }
-    const pp = grammarPP(index, randInt, used);
+    const pp = grammarPP(index, randInt, used, false);
     if (!pp) {
       return null;
     }
@@ -483,8 +549,8 @@ import { createRandInt } from "./prng.js";
     return pp.text + (adverb ? " " + adverb : "") + " " + verbWord + " " + subject.text;
   }
 
-  function grammarStructureInstrumental(index, randInt, used) {
-    const subject = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.NOM, true, used);
+  function grammarStructureInstrumental(index, randInt, used, forceName) {
+    const subject = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.NOM, true, used, forceName);
     if (!subject) {
       return null;
     }
@@ -495,7 +561,7 @@ import { createRandInt } from "./prng.js";
     }
     const past = randInt(1, 100) <= 55;
     const verbWord = grammarVerbWord(verb, past, subject.gender);
-    const instrument = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.ABLT, true, used);
+    const instrument = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.ABLT, true, used, false);
     if (!instrument) {
       return null;
     }
@@ -506,25 +572,25 @@ import { createRandInt } from "./prng.js";
     return subject.text + " " + verbWord + " " + preposition + instrument.text;
   }
 
-  function grammarStructureConjunction(index, randInt, used) {
+  function grammarStructureConjunction(index, randInt, used, forceName) {
     if (randInt(1, 100) <= 50) {
       const adverb = grammarAdverb(index, randInt, used);
       if (!adverb) {
         return null;
       }
-      const pp = grammarPP(index, randInt, used);
+      const pp = grammarPP(index, randInt, used, forceName);
       if (!pp) {
         return null;
       }
       return adverb + " " + pp.text;
     }
 
-    const first = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.NOM, true, used);
+    const first = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.NOM, true, used, forceName);
     if (!first) {
       return null;
     }
     const conjunction = ["и", "но", "пока", "когда"][randInt(0, 3)];
-    const second = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.NOM, true, used);
+    const second = grammarNP(index, randInt, GRAMMAR_CASE_INDEX.NOM, true, used, false);
     if (!second) {
       return null;
     }
@@ -546,17 +612,17 @@ import { createRandInt } from "./prng.js";
     grammarStructureConjunction
   ]);
 
-  function grammarBuildLine(structureIndex, index, randInt, used) {
+  function grammarBuildLine(structureIndex, index, randInt, used, forceName) {
     const builder = GRAMMAR_STRUCTURES[structureIndex];
-    return builder ? builder(index, randInt, used) : null;
+    return builder ? builder(index, randInt, used, forceName) : null;
   }
 
-  function grammarGenerateLine(index, randInt, used, structureChoices, forbiddenFirst) {
+  function grammarGenerateLine(index, randInt, used, structureChoices, forbiddenFirst, forceName) {
     let best = null;
     for (let attempt = 0; attempt < 32; attempt += 1) {
       const local = new Set(used);
       const structureIndex = structureChoices[randInt(0, structureChoices.length - 1)];
-      const text = grammarBuildLine(structureIndex, index, randInt, local);
+      const text = grammarBuildLine(structureIndex, index, randInt, local, forceName);
       if (!text) {
         continue;
       }
@@ -579,9 +645,22 @@ import { createRandInt } from "./prng.js";
     return best;
   }
 
-  function grammarFixedNoun(index, randInt, caseIndex, used) {
+  function grammarFixedNoun(index, randInt, caseIndex, used, forceName) {
     if (!index || !index.nouns || !Array.isArray(index.nouns.all) || index.nouns.all.length === 0) {
       return null;
+    }
+    if (forceName) {
+      const name = grammarNameEntry(index, randInt, used);
+      if (name) {
+        const form = name.forms[caseIndex];
+        return {
+          text: form,
+          gender: name.gender,
+          animacy: "anim",
+          first: form,
+          isName: true
+        };
+      }
     }
     for (let attempt = 0; attempt < 12; attempt += 1) {
       const noun = index.nouns.all[randInt(0, index.nouns.all.length - 1)];
@@ -592,7 +671,8 @@ import { createRandInt } from "./prng.js";
         text: noun[2][caseIndex],
         gender: noun[0],
         animacy: noun[1],
-        first: noun[2][caseIndex]
+        first: noun[2][caseIndex],
+        isName: false
       };
     }
     return null;
@@ -616,8 +696,8 @@ import { createRandInt } from "./prng.js";
     return null;
   }
 
-  function grammarFixedAdjNoun(index, randInt, caseIndex, used) {
-    const noun = grammarFixedNoun(index, randInt, caseIndex, used);
+  function grammarFixedAdjNoun(index, randInt, caseIndex, used, forceName) {
+    const noun = grammarFixedNoun(index, randInt, caseIndex, used, forceName);
     if (!noun) {
       return null;
     }
@@ -628,26 +708,28 @@ import { createRandInt } from "./prng.js";
     return {
       text: adjective + " " + noun.text,
       gender: noun.gender,
-      first: adjective
+      first: adjective,
+      isName: Boolean(noun.isName)
     };
   }
 
-  function grammarFixedPP(index, randInt, used, allowAdj) {
+  function grammarFixedPP(index, randInt, used, allowAdj, forceName) {
     const group = grammarPick(GRAMMAR_PREPOSITIONS, randInt);
     if (!group) {
       return null;
     }
     const preposition = group.words[randInt(0, group.words.length - 1)];
     const np = allowAdj
-      ? grammarFixedAdjNoun(index, randInt, group.caseIndex, used)
-      : grammarFixedNoun(index, randInt, group.caseIndex, used);
+      ? grammarFixedAdjNoun(index, randInt, group.caseIndex, used, forceName)
+      : grammarFixedNoun(index, randInt, group.caseIndex, used, forceName);
     if (!np) {
       return null;
     }
     const prepositionWord = grammarPrepositionWord(preposition, np.first);
     return {
       text: prepositionWord + " " + np.text,
-      first: prepositionWord
+      first: prepositionWord,
+      isName: Boolean(np.isName)
     };
   }
 
@@ -662,31 +744,35 @@ import { createRandInt } from "./prng.js";
     return Boolean(verb[3]) && randInt(1, 100) <= 45 ? verb[3] : verb[0];
   }
 
-  function grammarFixedOne(index, randInt, used) {
+  function grammarFixedOne(index, randInt, used, forceName) {
+    if (forceName) {
+      const noun = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used, true);
+      return noun ? noun.text : null;
+    }
     if (randInt(0, 1) === 0) {
-      const noun = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      const noun = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used, false);
       return noun ? noun.text : null;
     }
     const verb = grammarFixedVerb(index, randInt, null, used);
     return grammarFixedInfinitive(verb, randInt);
   }
 
-  function grammarFixedTwo(index, randInt, used) {
+  function grammarFixedTwo(index, randInt, used, forceName) {
     const variant = randInt(0, 4);
     if (variant === 0) {
-      const phrase = grammarFixedAdjNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      const phrase = grammarFixedAdjNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used, forceName);
       return phrase ? phrase.text : null;
     }
     if (variant === 1) {
-      const first = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      const first = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used, forceName);
       if (!first) {
         return null;
       }
-      const second = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.GEN, used);
+      const second = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.GEN, used, false);
       return second ? first.text + " " + second.text : null;
     }
     if (variant === 2) {
-      const subject = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      const subject = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used, forceName);
       if (!subject) {
         return null;
       }
@@ -698,6 +784,10 @@ import { createRandInt } from "./prng.js";
       return subject.text + " " + grammarVerbWord(verb, past, subject.gender);
     }
     if (variant === 3) {
+      if (forceName) {
+        const pp = grammarFixedPP(index, randInt, used, false, true);
+        return pp ? pp.text : null;
+      }
       const adverb = grammarAdverb(index, randInt, used);
       if (!adverb) {
         return null;
@@ -711,30 +801,30 @@ import { createRandInt } from "./prng.js";
     if (!verbWord) {
       return null;
     }
-    const object = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.ACC, used);
+    const object = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.ACC, used, forceName);
     return object ? verbWord + " " + object.text : null;
   }
 
-  function grammarFixedThree(index, randInt, used) {
+  function grammarFixedThree(index, randInt, used, forceName) {
     const variant = randInt(0, 4);
     if (variant === 0) {
-      const pp = grammarFixedPP(index, randInt, used, false);
+      const pp = grammarFixedPP(index, randInt, used, false, false);
       if (!pp) {
         return null;
       }
-      const noun = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      const noun = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used, forceName);
       return noun ? pp.text + " " + noun.text : null;
     }
     if (variant === 1) {
-      const noun = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      const noun = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used, forceName);
       if (!noun) {
         return null;
       }
-      const pp = grammarFixedPP(index, randInt, used, false);
+      const pp = grammarFixedPP(index, randInt, used, false, false);
       return pp ? noun.text + " " + pp.text : null;
     }
     if (variant === 2) {
-      const subject = grammarFixedAdjNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      const subject = grammarFixedAdjNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used, forceName);
       if (!subject) {
         return null;
       }
@@ -746,7 +836,7 @@ import { createRandInt } from "./prng.js";
       return subject.text + " " + grammarVerbWord(verb, past, subject.gender);
     }
     if (variant === 3) {
-      const subject = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      const subject = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used, forceName);
       if (!subject) {
         return null;
       }
@@ -766,22 +856,22 @@ import { createRandInt } from "./prng.js";
     if (!verbWord) {
       return null;
     }
-    const object = grammarFixedAdjNoun(index, randInt, GRAMMAR_CASE_INDEX.ACC, used);
+    const object = grammarFixedAdjNoun(index, randInt, GRAMMAR_CASE_INDEX.ACC, used, forceName);
     return object ? verbWord + " " + object.text : null;
   }
 
-  function grammarFixedFour(index, randInt, used) {
+  function grammarFixedFour(index, randInt, used, forceName) {
     const variant = randInt(0, 3);
     if (variant === 0) {
-      const subject = grammarFixedAdjNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      const subject = grammarFixedAdjNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used, forceName);
       if (!subject) {
         return null;
       }
-      const pp = grammarFixedPP(index, randInt, used, false);
+      const pp = grammarFixedPP(index, randInt, used, false, false);
       return pp ? subject.text + " " + pp.text : null;
     }
     if (variant === 1) {
-      const subject = grammarFixedAdjNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      const subject = grammarFixedAdjNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used, forceName);
       if (!subject) {
         return null;
       }
@@ -797,7 +887,7 @@ import { createRandInt } from "./prng.js";
       return subject.text + " " + adverb + " " + grammarVerbWord(verb, past, subject.gender);
     }
     if (variant === 2) {
-      const subject = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+      const subject = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used, forceName);
       if (!subject) {
         return null;
       }
@@ -807,14 +897,14 @@ import { createRandInt } from "./prng.js";
       }
       const past = randInt(1, 100) <= 55;
       const verbWord = grammarVerbWord(verb, past, subject.gender);
-      const object = grammarFixedAdjNoun(index, randInt, GRAMMAR_CASE_INDEX.ACC, used);
+      const object = grammarFixedAdjNoun(index, randInt, GRAMMAR_CASE_INDEX.ACC, used, false);
       return object ? subject.text + " " + verbWord + " " + object.text : null;
     }
-    const pp = grammarFixedPP(index, randInt, used, true);
+    const pp = grammarFixedPP(index, randInt, used, true, false);
     if (!pp) {
       return null;
     }
-    const noun = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used);
+    const noun = grammarFixedNoun(index, randInt, GRAMMAR_CASE_INDEX.NOM, used, forceName);
     return noun ? pp.text + " " + noun.text : null;
   }
 
@@ -825,14 +915,14 @@ import { createRandInt } from "./prng.js";
     4: Object.freeze([grammarFixedFour])
   });
 
-  function grammarGenerateFixedLine(index, randInt, used, wordCount, forbiddenFirst) {
+  function grammarGenerateFixedLine(index, randInt, used, wordCount, forbiddenFirst, forceName) {
     const builders = GRAMMAR_FIXED_STRUCTURES[wordCount];
     if (!Array.isArray(builders) || builders.length === 0) {
       return null;
     }
     for (let attempt = 0; attempt < 64; attempt += 1) {
       const local = new Set(used);
-      const text = builders[randInt(0, builders.length - 1)](index, randInt, local);
+      const text = builders[randInt(0, builders.length - 1)](index, randInt, local, forceName);
       if (!text) {
         continue;
       }
@@ -851,7 +941,9 @@ import { createRandInt } from "./prng.js";
   }
 
   function grammarFixedPhrasePair(seedString) {
-    const cacheKey = String(seedString) + "|w:" + state.wordsTop + ":" + state.wordsBottom;
+    const withNames = Boolean(state.grammarWithNames);
+    const cacheKey = String(seedString) + "|w:" + state.wordsTop + ":" + state.wordsBottom +
+      "|names:" + (withNames ? "1" : "0");
     const cached = state.grammarFixedPhraseCache.get(cacheKey);
     if (cached) {
       return cached;
@@ -886,8 +978,8 @@ import { createRandInt } from "./prng.js";
         : String(seedString) + "|grammar|w|" + state.wordsTop + ":" + state.wordsBottom + "|" + attempt;
       const randInt = createRandInt(attemptSeed, 0x70616465);
       const top = state.wordsTop
-        ? grammarGenerateFixedLine(index, randInt, new Set(), state.wordsTop, null)
-        : grammarGenerateLine(index, randInt, new Set(), topChoices, null);
+        ? grammarGenerateFixedLine(index, randInt, new Set(), state.wordsTop, null, withNames)
+        : grammarGenerateLine(index, randInt, new Set(), topChoices, null, withNames);
       if (!top) {
         continue;
       }
@@ -896,8 +988,8 @@ import { createRandInt } from "./prng.js";
         continue;
       }
       const bottom = state.wordsBottom
-        ? grammarGenerateFixedLine(index, randInt, top.used, state.wordsBottom, candidateFirst)
-        : grammarGenerateLine(index, randInt, top.used, bottomChoices, candidateFirst);
+        ? grammarGenerateFixedLine(index, randInt, top.used, state.wordsBottom, candidateFirst, withNames)
+        : grammarGenerateLine(index, randInt, top.used, bottomChoices, candidateFirst, withNames);
       if (!bottom) {
         continue;
       }
@@ -910,6 +1002,10 @@ import { createRandInt } from "./prng.js";
       pair = fallback();
       first = pair.top.split(" ")[0];
     }
+    pair = {
+      top: stripTrailingPeriod(pair.top),
+      bottom: stripTrailingPeriod(pair.bottom)
+    };
 
     state.grammarFixedRecentFirst.push(first);
     while (state.grammarFixedRecentFirst.length > GRAMMAR_RECENT_LIMIT) {
@@ -928,7 +1024,8 @@ import { createRandInt } from "./prng.js";
 
 
   function grammarPhrasePair(seedString) {
-    const cacheKey = String(seedString);
+    const withNames = Boolean(state.grammarWithNames);
+    const cacheKey = String(seedString) + "|names:" + (withNames ? "1" : "0");
     const cached = state.grammarPhraseCache.get(cacheKey);
     if (cached) {
       return cached;
@@ -958,7 +1055,7 @@ import { createRandInt } from "./prng.js";
         ? seedString
         : String(seedString) + "|grammar|" + attempt;
       const randInt = createRandInt(attemptSeed, 0x70616465);
-      const top = grammarGenerateLine(index, randInt, new Set(), topChoices, null);
+      const top = grammarGenerateLine(index, randInt, new Set(), topChoices, null, withNames);
       if (!top) {
         continue;
       }
@@ -971,7 +1068,8 @@ import { createRandInt } from "./prng.js";
         randInt,
         top.used,
         bottomChoices,
-        candidateFirst
+        candidateFirst,
+        withNames
       );
       if (!bottom) {
         continue;
@@ -985,6 +1083,10 @@ import { createRandInt } from "./prng.js";
       pair = fallback();
       first = pair.top.split(" ")[0];
     }
+    pair = {
+      top: stripTrailingPeriod(pair.top),
+      bottom: stripTrailingPeriod(pair.bottom)
+    };
 
     state.grammarRecentFirst.push(first);
     while (state.grammarRecentFirst.length > GRAMMAR_RECENT_LIMIT) {
@@ -1017,7 +1119,10 @@ import { createRandInt } from "./prng.js";
     if (bottomIndex === topIndex) {
       bottomIndex = (bottomIndex + 1) % phrases.length;
     }
-    return { top: phrases[topIndex], bottom: phrases[bottomIndex] };
+    return {
+      top: stripTrailingPeriod(phrases[topIndex]),
+      bottom: stripTrailingPeriod(phrases[bottomIndex])
+    };
   }
 
   function getMemeText(seedString) {
@@ -1137,6 +1242,7 @@ import { createRandInt } from "./prng.js";
 
   function normalizeCaption(text) {
     let clean = upperText(text).replace(/\s+/g, " ").trim();
+    clean = stripTrailingPeriod(clean);
     if (!clean) {
       clean = "ПРОБЕЛ";
     }

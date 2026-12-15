@@ -424,7 +424,7 @@ function cardVariantHash(entry) {
   const top = textPos === "bottom" ? "" : normalizeCaption(source.top);
   const bottom = textPos === "top" ? "" : normalizeCaption(source.bottom);
   const stateEl = override
-    ? ["override", String(entry.seed), top, bottom, textPos, bg, state.wordsTop, state.wordsBottom].join("\u0001")
+    ? ["override", String(entry.seed), top, bottom, textPos, bg, state.wordsTop, state.wordsBottom, state.grammarWithNames].join("\u0001")
     : [
         "card",
         String(entry.seed),
@@ -436,7 +436,8 @@ function cardVariantHash(entry) {
         state.textSource,
         String(state.dictVersion),
         state.wordsTop,
-        state.wordsBottom
+        state.wordsBottom,
+        state.grammarWithNames
       ].join("\u0001");
   const next = xmur3("meme-file|" + stateEl);
   const first = (next() >>> 0).toString(36).padStart(7, "0");

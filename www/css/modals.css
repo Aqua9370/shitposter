@@ -536,6 +536,12 @@
       height: 44px;
     }
 
+    .toolbar .toolbar-toggle {
+      width: 100%;
+      height: 44px;
+      justify-content: flex-start;
+    }
+
     .toolbar .words-toggle {
       display: none;
     }

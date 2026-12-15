@@ -40,6 +40,8 @@ import { state } from "./state.js";
   const wordsBottomSelect = document.getElementById("wordsBottomSelect");
   const wordsToggle = document.getElementById("wordsToggle");
   const wordsPanel = document.getElementById("wordsPanel");
+  const grammarNamesToggle = document.getElementById("grammarNamesToggle");
+  const grammarNamesCheckbox = document.getElementById("grammarNamesCheckbox");
   const backgroundModeSelect = document.getElementById("backgroundModeSelect");
   const dictButton = document.getElementById("dictButton");
   const likedFilterButton = document.getElementById("likedFilter");
@@ -153,6 +155,8 @@ export const dom = {
   wordsBottomSelect,
   wordsToggle,
   wordsPanel,
+  grammarNamesToggle,
+  grammarNamesCheckbox,
   backgroundModeSelect,
   dictButton,
   likedFilterButton,

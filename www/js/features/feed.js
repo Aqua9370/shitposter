@@ -8,6 +8,7 @@ import {
   STORAGE_BG_MODE,
   STORAGE_WORDS_TOP,
   STORAGE_WORDS_BOTTOM,
+  STORAGE_GRAMMAR_NAMES,
   BG_MODES,
   LEGACY_BG_MODES,
   TEXT_MODES,
@@ -43,6 +44,8 @@ const {
   wordsTopSelect,
   wordsBottomSelect,
   wordsToggle,
+  grammarNamesToggle,
+  grammarNamesCheckbox,
   backgroundModeSelect,
   likedFilterButton,
   likedFilterIcon,
@@ -601,6 +604,18 @@ function updateModeUI() {
     button.classList.toggle("active", active);
     button.setAttribute("aria-checked", String(active));
   });
+  updateGrammarNamesUI();
+}
+
+function updateGrammarNamesUI() {
+  const available = state.mode === "grammar";
+  if (grammarNamesToggle) {
+    grammarNamesToggle.hidden = !available;
+    grammarNamesToggle.classList.toggle("active", available && state.grammarWithNames);
+  }
+  if (grammarNamesCheckbox) {
+    grammarNamesCheckbox.checked = Boolean(state.grammarWithNames);
+  }
 }
 
 function updateTextSourceUI() {
@@ -769,6 +784,23 @@ function setWordsCount(side, value) {
   );
 }
 
+function setGrammarWithNames(value) {
+  const next = Boolean(value);
+  if (state.grammarWithNames === next) {
+    updateGrammarNamesUI();
+    return;
+  }
+  state.grammarWithNames = next;
+  safeStorage.set(STORAGE_GRAMMAR_NAMES, next ? "1" : "0");
+  state.grammarPhraseCache.clear();
+  state.grammarFixedPhraseCache.clear();
+  state.grammarRecentFirst.length = 0;
+  state.grammarFixedRecentFirst.length = 0;
+  updateGrammarNamesUI();
+  redrawAllCards();
+  showToast(next ? "С именами: включено" : "С именами: выключено");
+}
+
 function setOnlyLiked(value) {
   if (state.onlyLiked === value) {
     uiActions.closeFilters();
@@ -875,6 +907,7 @@ export {
   recordActiveView,
   updateCurrentUI,
   updateModeUI,
+  updateGrammarNamesUI,
   updateTextSourceUI,
   updateLinesUI,
   updateWordsUI,
@@ -884,6 +917,7 @@ export {
   setBackground,
   setTextLines,
   setWordsCount,
+  setGrammarWithNames,
   setOnlyLiked,
   toggleLike,
   downloadCurrent,

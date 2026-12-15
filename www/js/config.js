@@ -30,6 +30,7 @@
   const STORAGE_NICKNAME = "babylon.nickname.v1";
   const STORAGE_WORDS_TOP = "babel_words_top";
   const STORAGE_WORDS_BOTTOM = "babel_words_bottom";
+  const STORAGE_GRAMMAR_NAMES = "babel_grammar_names";
   const AUTH_EXPIRY_MARGIN_SEC = 60;
   const LEGACY_DICT_KEY = "babylonMemeDictionary.v1";
 
@@ -223,6 +224,7 @@ export {
   STORAGE_NICKNAME,
   STORAGE_WORDS_TOP,
   STORAGE_WORDS_BOTTOM,
+  STORAGE_GRAMMAR_NAMES,
   AUTH_EXPIRY_MARGIN_SEC,
   LEGACY_DICT_KEY,
   STATS_SYNC_INTERVAL_MS,

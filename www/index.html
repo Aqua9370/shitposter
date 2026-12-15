@@ -81,11 +81,15 @@
         </label>
         <p class="words-hint">Работает для словарных режимов и согласованных фраз.</p>
       </div>
+      <label class="toolbar-toggle grammar-names-toggle" id="grammarNamesToggle" title="Добавлять имена в согласованные фразы" hidden>
+        <input type="checkbox" id="grammarNamesCheckbox" aria-label="Согласованные фразы с именами">
+        <span>С именами</span>
+      </label>
       <label class="filter-select" title="Режим генерации фона">
         <span class="filter-select-label">Фон</span>
         <select id="backgroundModeSelect" aria-label="Режим генерации фона">
           <option value="standard">Стандартный (Modulo Overflow)</option>
-          <option value="online">Онлайн-фото</option>
+          <option value="online" selected>Онлайн-фото</option>
           <option value="collage">Щитпост-коллаж</option>
         </select>
         <svg viewBox="0 0 24 24" aria-hidden="true">

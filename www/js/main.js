@@ -7,6 +7,7 @@ import {
   STORAGE_LAST_SEED,
   STORAGE_WORDS_TOP,
   STORAGE_WORDS_BOTTOM,
+  STORAGE_GRAMMAR_NAMES,
   LEGACY_DICT_KEY,
   BG_MODES,
   TEXT_MODES,
@@ -40,6 +41,7 @@ import {
   setBackground,
   setTextLines,
   setWordsCount,
+  setGrammarWithNames,
   setOnlyLiked,
   toggleLike,
   downloadCurrent,
@@ -139,6 +141,7 @@ const {
   wordsBottomSelect,
   wordsToggle,
   wordsPanel,
+  grammarNamesCheckbox,
   backgroundModeSelect,
   dictButton,
   likedFilterButton,
@@ -408,6 +411,10 @@ const {
 
     wordsBottomSelect.addEventListener("change", () => {
       setWordsCount("bottom", wordsBottomSelect.value);
+    });
+
+    grammarNamesCheckbox.addEventListener("change", () => {
+      setGrammarWithNames(grammarNamesCheckbox.checked);
     });
 
     linesButtons.forEach((button) => {
@@ -852,6 +859,7 @@ async function init() {
   }
   state.wordsTop = normalizeWordCount(safeStorage.get(STORAGE_WORDS_TOP));
   state.wordsBottom = normalizeWordCount(safeStorage.get(STORAGE_WORDS_BOTTOM));
+  state.grammarWithNames = safeStorage.get(STORAGE_GRAMMAR_NAMES) === "1";
   const storedBg = safeStorage.get(STORAGE_BG_MODE);
   if (BG_MODES.has(storedBg)) {
     state.backgroundMode = storedBg;

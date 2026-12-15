@@ -413,6 +413,43 @@
     fill: rgba(255, 255, 255, 0.22);
   }
 
+  .toolbar-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex: 0 0 auto;
+    height: 40px;
+    padding: 0 12px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    color: #e5e5eb;
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+    transition: background 150ms ease, border-color 150ms ease;
+  }
+
+  .toolbar-toggle:hover {
+    background: rgba(255, 255, 255, 0.13);
+  }
+
+  .toolbar-toggle.active {
+    border-color: rgba(254, 44, 85, 0.72);
+    background: rgba(254, 44, 85, 0.2);
+  }
+
+  .toolbar-toggle input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
   .stats-button {
     min-width: 44px;
     height: 44px;
