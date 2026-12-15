@@ -28,6 +28,7 @@
   const STORAGE_SUPA_SESSION = "babel_supa_session";
   const STORAGE_STATS_PENDING = "babylon.statsPending.v1";
   const STORAGE_NICKNAME = "babylon.nickname.v1";
+  const STORAGE_PUBLISHED_MEMES = "babylon.publishedMemes.v1";
   const STORAGE_WORDS_TOP = "babel_words_top";
   const STORAGE_WORDS_BOTTOM = "babel_words_bottom";
   const STORAGE_GRAMMAR_NAMES = "babel_grammar_names";
@@ -222,6 +223,7 @@ export {
   STORAGE_SUPA_SESSION,
   STORAGE_STATS_PENDING,
   STORAGE_NICKNAME,
+  STORAGE_PUBLISHED_MEMES,
   STORAGE_WORDS_TOP,
   STORAGE_WORDS_BOTTOM,
   STORAGE_GRAMMAR_NAMES,

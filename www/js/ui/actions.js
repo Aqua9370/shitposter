@@ -5,5 +5,6 @@ export const uiActions = {
   closeFilters() {},
   openDialog() {},
   closeDialog() {},
-  refreshInboxBadge() {}
+  refreshInboxBadge() {},
+  syncCommunityLike() {}
 };

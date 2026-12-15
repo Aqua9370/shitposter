@@ -828,6 +828,7 @@ function toggleLike() {
   state.likedOrder = getLikedOrder();
   updateCurrentUI();
   backendAdapter.recordAction(wasLiked ? "unlike" : "like", state.currentSeed);
+  uiActions.syncCommunityLike(state.currentSeed, !wasLiked);
 
   likeButton.classList.remove("pop");
   void likeButton.offsetWidth;

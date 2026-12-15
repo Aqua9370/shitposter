@@ -1,5 +1,12 @@
 // Persistence helpers built on a safe localStorage wrapper.
-import { STORAGE_LIKES, STORAGE_COMMUNITY_LIKES, STORAGE_LAST_SEED } from "../config.js";
+import {
+  STORAGE_LIKES,
+  STORAGE_COMMUNITY_LIKES,
+  STORAGE_LAST_SEED,
+  STORAGE_PUBLISHED_MEMES,
+  BG_MODES,
+  TEXT_MODES
+} from "../config.js";
 import { state } from "../state.js";
 import { canonicalSeed } from "../engine/prng.js";
 
@@ -117,6 +124,86 @@ import { canonicalSeed } from "../engine/prng.js";
     state.seedSaveTimer = window.setTimeout(saveLastSeed, 350);
   }
 
+  /* ============ PUBLISHED MEMES CACHE ============ */
+
+  const PUBLISHED_MEMES_LIMIT = 500;
+
+  function memeContentKey(meme) {
+    const source = meme && typeof meme === "object" ? meme : {};
+    const rawSeed = String(source.seed == null ? "" : source.seed).trim();
+    const seed = canonicalSeed(rawSeed);
+    const bgRaw = source.bg_mode != null ? source.bg_mode : source.bgMode;
+    const textRaw = source.text_mode != null ? source.text_mode : source.textMode;
+    const bg = BG_MODES.has(bgRaw) ? bgRaw : "standard";
+    const text = TEXT_MODES.has(textRaw) ? textRaw : "dict";
+    const top = String(source.top_text == null ? "" : source.top_text);
+    const bottom = String(source.bottom_text == null ? "" : source.bottom_text);
+    return [seed === null ? rawSeed : seed, bg, text, top, bottom].join("\u0001");
+  }
+
+  function loadPublishedMemesMap() {
+    const map = new Map();
+    const raw = safeStorage.get(STORAGE_PUBLISHED_MEMES);
+    if (!raw) {
+      return map;
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return map;
+      }
+      Object.keys(parsed).forEach((key) => {
+        const value = parsed[key];
+        const id = String(value && value.id != null ? value.id : "").trim();
+        if (!key || !/^[A-Za-z0-9]{1,16}$/.test(id)) {
+          return;
+        }
+        const shortId = String(value && value.shortId != null ? value.shortId : id).trim();
+        map.set(key, { id, shortId: /^[A-Za-z0-9]{1,16}$/.test(shortId) ? shortId : id });
+      });
+    } catch (error) {
+    }
+    return map;
+  }
+
+  const publishedMemesMap = loadPublishedMemesMap();
+
+  function savePublishedMemesMap() {
+    const payload = {};
+    const entries = Array.from(publishedMemesMap.entries());
+    entries.slice(-PUBLISHED_MEMES_LIMIT).forEach(([key, value]) => {
+      payload[key] = value;
+    });
+    safeStorage.set(STORAGE_PUBLISHED_MEMES, JSON.stringify(payload));
+  }
+
+  function rememberPublishedMeme(contentKey, data) {
+    const key = String(contentKey == null ? "" : contentKey);
+    const source = data && typeof data === "object" ? data : {};
+    const id = String(source.id == null ? "" : source.id).trim();
+    if (!key || !/^[A-Za-z0-9]{1,16}$/.test(id)) {
+      return null;
+    }
+    const shortIdRaw = String(source.shortId == null ? id : source.shortId).trim();
+    const shortId = /^[A-Za-z0-9]{1,16}$/.test(shortIdRaw) ? shortIdRaw : id;
+    const entry = { id, shortId };
+    publishedMemesMap.delete(key);
+    publishedMemesMap.set(key, entry);
+    while (publishedMemesMap.size > PUBLISHED_MEMES_LIMIT) {
+      const oldest = publishedMemesMap.keys().next();
+      if (oldest.done) {
+        break;
+      }
+      publishedMemesMap.delete(oldest.value);
+    }
+    savePublishedMemesMap();
+    return entry;
+  }
+
+  function getPublishedMeme(contentKey) {
+    return publishedMemesMap.get(String(contentKey == null ? "" : contentKey)) || null;
+  }
+
 export {
   safeStorage,
   loadLikes,
@@ -124,5 +211,9 @@ export {
   loadCommunityLikes,
   saveCommunityLikes,
   saveLastSeed,
-  saveLastSeedSoon
+  saveLastSeedSoon,
+  memeContentKey,
+  publishedMemesMap,
+  rememberPublishedMeme,
+  getPublishedMeme
 };

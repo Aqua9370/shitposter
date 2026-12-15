@@ -73,6 +73,7 @@ export const state = {
   communityRequestId: 0,
   communitySort: "new",
   communityPeriod: "all",
+  isPublishing: false,
   statsTab: "mine",
   statsNicknameDirty: false,
   statsNicknameErrorTimer: 0,

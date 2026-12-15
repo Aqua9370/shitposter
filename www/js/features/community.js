@@ -10,7 +10,7 @@ import {
 } from "../config.js";
 import { state } from "../state.js";
 import { dom, showToast, copyText } from "../dom.js";
-import { saveCommunityLikes } from "../core/storage.js";
+import { saveCommunityLikes, memeContentKey, getPublishedMeme, rememberPublishedMeme } from "../core/storage.js";
 import { backendAdapter, statsCount } from "../core/backend.js";
 import { getDeviceId } from "../core/identity.js";
 import { shortSeed } from "../engine/prng.js";
@@ -387,7 +387,73 @@ async function showCommunityMemeById(id, updateLocation) {
   }
 }
 
+function communityPayloadFor(entry) {
+  const source = entry.captions || getMemeText(entry.seed);
+  return {
+    device_id: getDeviceId(),
+    seed: entry.seed,
+    bg_mode: entry.bgMode || state.backgroundMode,
+    text_mode: state.mode,
+    top_text: state.textLines === "bottom" ? "" : normalizeCaption(source.top),
+    bottom_text: state.textLines === "top" ? "" : normalizeCaption(source.bottom),
+    likes: 0,
+    views: 0
+  };
+}
+
+function publishedMemeIdForSeed(seed) {
+  const value = String(seed == null ? "" : seed);
+  if (!value) {
+    return "";
+  }
+  const entry = state.cards.find((item) => item && item.seed === value) || null;
+  const source = (entry && entry.captions) || getMemeText(value);
+  const keyMeme = {
+    seed: value,
+    bg_mode: (entry && entry.bgMode) || state.backgroundMode,
+    text_mode: state.mode,
+    top_text: state.textLines === "bottom" ? "" : normalizeCaption(source.top),
+    bottom_text: state.textLines === "top" ? "" : normalizeCaption(source.bottom)
+  };
+  const contentKey = memeContentKey(keyMeme);
+  const cached = getPublishedMeme(contentKey);
+  if (cached && cached.id) {
+    return cached.id;
+  }
+  const match = state.communityMemes.find((item) => item && memeContentKey(item) === contentKey);
+  if (match && match.id) {
+    const id = String(match.id);
+    rememberPublishedMeme(contentKey, { id, shortId: id });
+    return id;
+  }
+  return "";
+}
+
+function syncCommunityLike(seed, liked) {
+  const id = publishedMemeIdForSeed(seed);
+  if (!id) {
+    return;
+  }
+  if (liked) {
+    state.communityLikedIds.add(id);
+  } else {
+    state.communityLikedIds.delete(id);
+  }
+  saveCommunityLikes();
+  const meme = state.communityMemes.find((item) => item && String(item.id) === id);
+  if (meme) {
+    const current = statsCount(meme.likes);
+    meme.likes = Math.max(0, liked ? current + 1 : current - 1);
+  }
+  if (state.activeTab === "community" && state.communityMemes.length > 0) {
+    renderCommunityFeed();
+  }
+}
+
 async function publishCurrent() {
+  if (state.isPublishing) {
+    return;
+  }
   if (state.emptyMode || state.cards.length === 0 || !state.currentSeed) {
     showToast("Нет активного мема");
     return;
@@ -398,32 +464,86 @@ async function publishCurrent() {
     return;
   }
 
-  const source = entry.captions || getMemeText(entry.seed);
-  const payload = {
-    device_id: getDeviceId(),
-    seed: entry.seed,
-    bg_mode: entry.bgMode || state.backgroundMode,
-    text_mode: state.mode,
-    top_text: state.textLines === "bottom" ? "" : normalizeCaption(source.top),
-    bottom_text: state.textLines === "top" ? "" : normalizeCaption(source.bottom),
-    likes: 0,
-    views: 0
-  };
+  const payload = communityPayloadFor(entry);
+  const contentKey = memeContentKey(payload);
+  const likedInGenerator = state.likedSeeds.has(entry.seed);
 
+  state.isPublishing = true;
   publishButton.disabled = true;
   try {
-    const id = await backendAdapter.publishMeme(payload);
-    if (!id) {
+    const cached = getPublishedMeme(contentKey);
+    const result = cached
+      ? { id: cached.id, shortId: cached.shortId, duplicate: true, contentKey, meme: null, cached: true }
+      : await backendAdapter.publishMeme(payload);
+    if (!result || !result.id) {
       throw new Error("no id");
     }
-    const code = "#m=" + id;
+    const id = String(result.id);
+    const shortId = String(result.shortId || id);
+    rememberPublishedMeme(contentKey, { id, shortId });
+    const code = "#m=" + shortId;
+
+    if (result.duplicate) {
+      let existing = result.meme || null;
+      if (likedInGenerator && !state.communityLikedIds.has(id)) {
+        if (!existing) {
+          existing = await backendAdapter.getMemeByShortId(id).catch(() => null);
+        }
+        if (existing) {
+          const nextLikes = statsCount(existing.likes) + 1;
+          try {
+            await backendAdapter.updateMeme(id, { likes: nextLikes });
+            existing = Object.assign({}, existing, { likes: nextLikes });
+            state.communityLikedIds.add(id);
+            saveCommunityLikes();
+          } catch (error) {
+          }
+        }
+      }
+      try {
+        history.replaceState(null, "", code);
+      } catch (error) {
+      }
+      const copied = await copyText(code);
+      if (existing) {
+        state.communityMemes = [existing].concat(
+          state.communityMemes.filter((item) => item && String(item.id) !== id)
+        );
+        if (state.activeTab === "community") {
+          renderCommunityFeed();
+        }
+      }
+      showToast(
+        copied
+          ? "Этот мем уже есть в Находках (" + code + "). Ссылка скопирована"
+          : "Этот мем уже есть в Находках (" + code + ")"
+      );
+      return;
+    }
+
+    if (likedInGenerator) {
+      try {
+        await backendAdapter.updateMeme(id, { likes: 1 });
+      } catch (error) {
+      }
+      state.communityLikedIds.add(id);
+      saveCommunityLikes();
+    }
+
+    const base = result.meme && typeof result.meme === "object" ? result.meme : payload;
+    const published = Object.assign({}, base, {
+      id,
+      likes: likedInGenerator ? 1 : 0,
+      comments_count: statsCount(base.comments_count)
+    });
     try {
       history.replaceState(null, "", code);
     } catch (error) {
     }
     const copied = await copyText(code);
-    const published = Object.assign({ id, created_at: new Date().toISOString() }, payload);
-    state.communityMemes = [published].concat(state.communityMemes.filter((item) => item && item.id !== id));
+    state.communityMemes = [published].concat(
+      state.communityMemes.filter((item) => item && String(item.id) !== id)
+    );
     if (state.activeTab === "community") {
       renderCommunityFeed();
     }
@@ -431,6 +551,7 @@ async function publishCurrent() {
   } catch (error) {
     showToast("Не удалось опубликовать мем");
   } finally {
+    state.isPublishing = false;
     publishButton.disabled = false;
   }
 }
@@ -445,5 +566,6 @@ export {
   makeCommunityCard,
   stepCommunity,
   showCommunityMemeById,
-  publishCurrent
+  publishCurrent,
+  syncCommunityLike
 };

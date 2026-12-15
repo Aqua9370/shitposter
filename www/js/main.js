@@ -69,6 +69,7 @@ import {
   publishCurrent,
   loadCommunityMemes,
   showCommunityMemeById,
+  syncCommunityLike,
   updateCommunityFilterUI
 } from "./features/community.js";
 import { loadContacts } from "./features/contacts.js";
@@ -958,5 +959,6 @@ uiActions.closeFilters = closeFilters;
 uiActions.openDialog = openDialog;
 uiActions.closeDialog = closeDialog;
 uiActions.refreshInboxBadge = refreshInboxBadge;
+uiActions.syncCommunityLike = syncCommunityLike;
 
 init();

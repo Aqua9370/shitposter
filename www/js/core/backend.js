@@ -16,7 +16,7 @@ import {
   MESSAGES_HISTORY_LIMIT
 } from "../config.js";
 import { state } from "../state.js";
-import { safeStorage } from "./storage.js";
+import { safeStorage, memeContentKey, getPublishedMeme, rememberPublishedMeme } from "./storage.js";
 import { loadAuthSession, authSessionValid, ensureAuthSession } from "./auth.js";
 import { normalizeUid, isSafeUid, getDeviceId, makeShortId } from "./identity.js";
 import { canonicalSeed } from "../engine/prng.js";
@@ -822,9 +822,44 @@ import { canonicalSeed } from "../engine/prng.js";
         views: statsCount(source.views),
         created_at: typeof source.created_at === "string" ? source.created_at : new Date().toISOString()
       };
+      const contentKey = memeContentKey(row);
+
+      const cached = getPublishedMeme(contentKey);
+      if (cached) {
+        return {
+          id: cached.id,
+          shortId: cached.shortId,
+          duplicate: true,
+          contentKey,
+          meme: null,
+          cached: true
+        };
+      }
+
+      function duplicateResult(existing) {
+        const meme = cloneMeme(existing);
+        if (!meme || !meme.id) {
+          return null;
+        }
+        rememberPublishedMeme(contentKey, { id: meme.id, shortId: meme.id });
+        return {
+          id: meme.id,
+          shortId: meme.id,
+          duplicate: true,
+          contentKey,
+          meme
+        };
+      }
 
       if (!remoteEnabled()) {
         const list = loadCommunityMock();
+        const existing = list.find((item) => item && memeContentKey(item) === contentKey);
+        if (existing) {
+          const duplicate = duplicateResult(existing);
+          if (duplicate) {
+            return duplicate;
+          }
+        }
         let finalId = row.id;
         let guard = 0;
         while (list.some((item) => item && item.id === finalId) && guard < 25) {
@@ -834,11 +869,40 @@ import { canonicalSeed } from "../engine/prng.js";
         row.id = finalId;
         list.unshift(row);
         saveCommunityMock(list);
-        return finalId;
+        rememberPublishedMeme(contentKey, { id: finalId, shortId: finalId });
+        return {
+          id: finalId,
+          shortId: finalId,
+          duplicate: false,
+          contentKey,
+          meme: cloneMeme(row)
+        };
       }
 
       if (!myUid) {
         throw networkUnavailableError();
+      }
+
+      try {
+        const checkUrl = remoteTableUrl() +
+          "?select=*" +
+          "&seed=eq." + encodeURIComponent(row.seed) +
+          "&bg_mode=eq." + encodeURIComponent(row.bg_mode) +
+          "&text_mode=eq." + encodeURIComponent(row.text_mode) +
+          "&top_text=eq." + encodeURIComponent(row.top_text) +
+          "&bottom_text=eq." + encodeURIComponent(row.bottom_text) +
+          "&limit=1";
+        const checkResponse = await restFetch(checkUrl);
+        if (checkResponse && checkResponse.ok) {
+          const checkPayload = await checkResponse.json().catch(() => null);
+          if (Array.isArray(checkPayload) && checkPayload[0]) {
+            const duplicate = duplicateResult(checkPayload[0]);
+            if (duplicate) {
+              return duplicate;
+            }
+          }
+        }
+      } catch (error) {
       }
 
       const response = await restFetch(remoteTableUrl(), {
@@ -850,10 +914,16 @@ import { canonicalSeed } from "../engine/prng.js";
         throw new Error("publish failed");
       }
       const payload = await response.json().catch(() => null);
-      if (Array.isArray(payload) && payload[0] && payload[0].id) {
-        return String(payload[0].id);
-      }
-      return row.id;
+      const created = Array.isArray(payload) && payload[0] ? cloneMeme(payload[0]) : null;
+      const finalId = created && created.id ? created.id : row.id;
+      rememberPublishedMeme(contentKey, { id: finalId, shortId: finalId });
+      return {
+        id: finalId,
+        shortId: finalId,
+        duplicate: false,
+        contentKey,
+        meme: created || cloneMeme(row)
+      };
     }
 
     async function fetchCommunityMemes(limit, offset, options) {
