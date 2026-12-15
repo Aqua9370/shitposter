@@ -2,12 +2,6 @@
 import {
   EMOJI_LIST,
   MESSAGES_HISTORY_LIMIT,
-  STORAGE_BG_MODE,
-  STORAGE_TEXT_MODE,
-  STORAGE_TEXT_SOURCE,
-  STORAGE_TEXT_LINES,
-  BG_MODES,
-  TEXT_MODES,
   BG_LABELS,
   TEXT_LABELS,
   renderEmojiItem,
@@ -18,12 +12,15 @@ import {
 } from "../config.js";
 import { state } from "../state.js";
 import { dom, showToast, copyText } from "../dom.js";
-import { safeStorage } from "../core/storage.js";
+import { saveLikes } from "../core/storage.js";
 import { ensureAuthSession } from "../core/auth.js";
 import { getDeviceId, normalizeUid, isSafeUid, uidValidationMessage } from "../core/identity.js";
 import { backendAdapter, statsCount } from "../core/backend.js";
 import { canonicalSeed, shortSeed } from "../engine/prng.js";
-import { getMemeText, normalizeCaption } from "../engine/text.js";
+import { getMemeText, normalizeCaption, isLongTextMode } from "../engine/text.js";
+import { cancelOnlinePhoto } from "../engine/background.js";
+import { renderMeme } from "../ui/render.js";
+import { shareUrl } from "../core/hash.js";
 import {
   defaultContactName,
   getContact,
@@ -34,15 +31,9 @@ import {
   contactInitial,
   renderDirectTargets
 } from "./contacts.js";
-import { isNativePlatform, nativePlugin } from "./nativeShare.js";
-import { switchTab } from "../ui/tabs.js";
-import {
-  resetFeed,
-  updateModeUI,
-  updateTextSourceUI,
-  updateLinesUI,
-  updateLikedFilterUI
-} from "./feed.js";
+import { isNativePlatform, nativePlugin, saveImage, memeFileId, shareLink } from "./nativeShare.js";
+import { getLikedOrder } from "./feed.js";
+import { pushHistoryLayer, popHistoryLayer } from "../ui/historyNav.js";
 
 const {
   messagesTabBadge,
@@ -63,7 +54,16 @@ const {
   messagesEmojiQuick,
   messagesSendMeme,
   directShareUid,
-  backgroundModeSelect
+  memePreviewOverlay,
+  memePreviewPanel,
+  memePreviewBadge,
+  memePreviewSeed,
+  memePreviewCanvas,
+  memePreviewClose,
+  memePreviewLike,
+  memePreviewLikeIcon,
+  memePreviewDownload,
+  memePreviewShare
 } = dom;
 
 function setUnreadBadge(count) {
@@ -640,9 +640,26 @@ async function openMessagesPage() {
   }
 }
 
-function showMessagesList() {
+let chatHistoryPushed = false;
+
+function isMobileChatLayout() {
+  return window.matchMedia("(max-width: 768px)").matches;
+}
+
+function showMessagesList(options) {
+  const fromHistory = Boolean(options && options.fromHistory);
   messagesPage.classList.remove("chat-open");
+  state.activeMessagesPeer = "";
+  state.messagesOpenReactionFor = "";
+  state.messagesReactionSelection = "";
   updateMessagesChatHeader();
+  renderMessagesContacts();
+  if (chatHistoryPushed) {
+    chatHistoryPushed = false;
+    if (!fromHistory) {
+      popHistoryLayer();
+    }
+  }
 }
 
 async function loadMessagesThread(peerUid) {
@@ -709,6 +726,9 @@ function selectMessagesPeer(uid) {
   renderMessagesContacts();
   updateMessagesChatHeader();
   loadMessagesThread(peer);
+  if (!isNativePlatform() && isMobileChatLayout() && !chatHistoryPushed) {
+    chatHistoryPushed = pushHistoryLayer("messagesChat");
+  }
 }
 
 async function sendEmojiMessage(char) {
@@ -869,51 +889,229 @@ function toggleMessagesReactionPicker(share) {
   renderMessagesThread();
 }
 
-function openMemeFromMessage(share) {
+let previewMeme = null;
+let previewHistoryPushed = false;
+let previewGesture = null;
+
+function previewPayloadFromShare(share) {
   if (!share || share.msg_type === "emoji") {
-    return;
+    return null;
   }
   const seed = canonicalSeed(share.seed);
   if (seed === null) {
-    showToast("В этом меме некорректный seed");
+    return null;
+  }
+  const pos = normalizeTextPos(share.text_pos, share.top_text, share.bottom_text);
+  return {
+    seed,
+    bg: normalizeBgMode(share.bg_mode),
+    textMode: normalizeTextMode(share.text_mode),
+    pos,
+    top: pos === "bottom" ? "" : String(share.top_text == null ? "" : share.top_text),
+    bottom: pos === "top" ? "" : String(share.bottom_text == null ? "" : share.bottom_text),
+    memeId: share.id ? String(share.id) : ""
+  };
+}
+
+function syncPreviewLikeButton(liked) {
+  if (!memePreviewLike) {
     return;
   }
-  const bg = normalizeBgMode(share.bg_mode);
-  const textMode = normalizeTextMode(share.text_mode);
-  const pos = normalizeTextPos(share.text_pos, share.top_text, share.bottom_text);
-
-  state.backgroundMode = bg;
-  state.mode = textMode;
-  state.textLines = pos;
-  if (textMode === "grammar" || textMode === "tatoeba") {
-    state.textSource = textMode;
-  } else if (textMode === "dict" && (state.textSource === "grammar" || state.textSource === "tatoeba")) {
-    state.textSource = state.dictIsCustom ? "custom" : "dict";
+  memePreviewLike.classList.toggle("liked", liked);
+  memePreviewLike.setAttribute("aria-pressed", String(liked));
+  const label = memePreviewLike.querySelector("span");
+  if (label) {
+    label.textContent = liked ? "Убрать" : "Лайк";
   }
-  safeStorage.set(STORAGE_BG_MODE, bg);
-  safeStorage.set(STORAGE_TEXT_MODE, textMode);
-  safeStorage.set(STORAGE_TEXT_SOURCE, state.textSource);
-  safeStorage.set(STORAGE_TEXT_LINES, pos);
-  backgroundModeSelect.value = bg;
-  updateModeUI();
-  updateTextSourceUI();
-  updateLinesUI();
+  if (memePreviewLikeIcon) {
+    memePreviewLikeIcon.src = liked ? "icons/like.png" : "icons/like_empty.png";
+  }
+}
 
-  state.incomingOverride = {
-    id: String(share.id || seed),
-    seed,
-    bg,
-    top: String(share.top_text == null ? "" : share.top_text),
-    bottom: String(share.bottom_text == null ? "" : share.bottom_text)
+function resetPreviewGesture() {
+  previewGesture = null;
+  if (memePreviewPanel) {
+    memePreviewPanel.style.transition = "";
+    memePreviewPanel.style.transform = "";
+    memePreviewPanel.style.opacity = "";
+  }
+}
+
+function openMemePreview(share) {
+  const payload = previewPayloadFromShare(share);
+  if (!payload) {
+    showToast("В этом меме некорректный seed");
+    return false;
+  }
+  previewMeme = payload;
+  if (memePreviewSeed) {
+    memePreviewSeed.textContent = "SEED #" + shortSeed(payload.seed);
+  }
+  if (memePreviewBadge) {
+    memePreviewBadge.textContent = "#m=" + (payload.memeId || shortSeed(payload.seed));
+    memePreviewBadge.hidden = !payload.memeId;
+  }
+  resetPreviewGesture();
+  try {
+    renderMeme(memePreviewCanvas, payload.seed, {
+      bgMode: payload.bg,
+      captions: { top: payload.top, bottom: payload.bottom },
+      key: "preview|" + payload.seed + "|" + payload.bg + "|" + payload.textMode + "|" + payload.pos + "|" + payload.top + "|" + payload.bottom,
+      longText: isLongTextMode(payload.textMode)
+    });
+  } catch (error) {
+  }
+  syncPreviewLikeButton(state.likedSeeds.has(payload.seed));
+  memePreviewOverlay.hidden = false;
+  if (!isNativePlatform() && !previewHistoryPushed) {
+    previewHistoryPushed = pushHistoryLayer("memePreview");
+  }
+  return true;
+}
+
+function closeMemePreview(options) {
+  const fromHistory = Boolean(options && options.fromHistory);
+  if (!memePreviewOverlay.hidden) {
+    memePreviewOverlay.hidden = true;
+    cancelOnlinePhoto(memePreviewCanvas);
+    delete memePreviewCanvas.dataset.pendingKey;
+    delete memePreviewCanvas.dataset.renderKey;
+    delete memePreviewCanvas.dataset.photoUrl;
+  }
+  previewMeme = null;
+  resetPreviewGesture();
+  if (previewHistoryPushed) {
+    previewHistoryPushed = false;
+    if (!fromHistory) {
+      popHistoryLayer();
+    }
+  }
+}
+
+function togglePreviewLike() {
+  if (!previewMeme) {
+    return;
+  }
+  const seed = previewMeme.seed;
+  const wasLiked = state.likedSeeds.has(seed);
+  if (wasLiked) {
+    state.likedSeeds.delete(seed);
+  } else {
+    state.likedSeeds.add(seed);
+  }
+  saveLikes();
+  state.likedOrder = getLikedOrder();
+  syncPreviewLikeButton(!wasLiked);
+  showToast(wasLiked ? "Убрано из лайкнутых" : "Сохранено в лайкнутые");
+}
+
+function downloadPreviewMeme() {
+  if (!previewMeme) {
+    return;
+  }
+  const seed = previewMeme.seed.length > 26
+    ? previewMeme.seed.slice(0, 13) + "-" + previewMeme.seed.slice(-9)
+    : previewMeme.seed;
+  saveImage(memePreviewCanvas, "babylon-meme-preview-" + (memeFileId(seed) || "meme") + ".png");
+}
+
+async function sharePreviewMeme() {
+  if (!previewMeme) {
+    return;
+  }
+  const payload = previewMeme;
+  const url = shareUrl();
+  let code = "";
+  try {
+    code = await backendAdapter.encodeShareSeed({ seed: payload.seed, bg: payload.bg, text: payload.textMode });
+  } catch (error) {
+    code = "";
+  }
+  state.shareContext = {
+    url,
+    seed: payload.seed,
+    code,
+    memeId: payload.memeId || null,
+    bg: payload.bg,
+    textMode: payload.textMode,
+    textPos: payload.pos,
+    topText: payload.top,
+    bottomText: payload.bottom
+  };
+  await shareLink(url, code, payload.seed);
+}
+
+function initMemePreview() {
+  if (!memePreviewOverlay || memePreviewOverlay.dataset.bound === "1") {
+    return;
+  }
+  memePreviewOverlay.dataset.bound = "1";
+
+  memePreviewClose.addEventListener("click", () => closeMemePreview());
+  memePreviewLike.addEventListener("click", togglePreviewLike);
+  memePreviewDownload.addEventListener("click", downloadPreviewMeme);
+  memePreviewShare.addEventListener("click", () => {
+    void sharePreviewMeme();
+  });
+  memePreviewOverlay.addEventListener("click", (event) => {
+    if (event.target === memePreviewOverlay) {
+      closeMemePreview();
+    }
+  });
+
+  memePreviewPanel.addEventListener("touchstart", (event) => {
+    if (event.touches.length !== 1) {
+      return;
+    }
+    if (event.target instanceof Element && event.target.closest("button")) {
+      return;
+    }
+    const touch = event.touches[0];
+    previewGesture = { x: touch.clientX, y: touch.clientY, dx: 0, dy: 0 };
+    memePreviewPanel.style.transition = "none";
+  }, { passive: true });
+
+  memePreviewPanel.addEventListener("touchmove", (event) => {
+    if (!previewGesture || event.touches.length !== 1) {
+      return;
+    }
+    const touch = event.touches[0];
+    const dx = touch.clientX - previewGesture.x;
+    const dy = touch.clientY - previewGesture.y;
+    previewGesture.dx = dx;
+    previewGesture.dy = dy;
+    const moveX = Math.min(Math.max(0, dx), 190);
+    const moveY = Math.min(Math.max(0, dy), 230);
+    memePreviewPanel.style.transform = "translate(" + moveX + "px, " + moveY + "px)";
+    memePreviewPanel.style.opacity = String(Math.max(0.4, 1 - Math.max(moveX / 340, moveY / 440)));
+  }, { passive: true });
+
+  const finishGesture = (event) => {
+    if (!previewGesture) {
+      return;
+    }
+    const gesture = previewGesture;
+    previewGesture = null;
+    let dx = gesture.dx;
+    let dy = gesture.dy;
+    if (event.changedTouches && event.changedTouches.length > 0) {
+      dx = event.changedTouches[0].clientX - gesture.x;
+      dy = event.changedTouches[0].clientY - gesture.y;
+    }
+    const shouldClose = (dx > 65 && dx > Math.abs(dy) * 1.4) || dy > 85;
+    if (shouldClose) {
+      closeMemePreview();
+      return;
+    }
+    resetPreviewGesture();
   };
 
-  if (state.onlyLiked) {
-    state.onlyLiked = false;
-    updateLikedFilterUI();
-  }
-  switchTab("generator", { skipLoad: true });
-  resetFeed(seed);
-  showToast("Мем открыт в Генераторе");
+  memePreviewPanel.addEventListener("touchend", finishGesture, { passive: true });
+  memePreviewPanel.addEventListener("touchcancel", finishGesture, { passive: true });
+}
+
+function openMemeFromMessage(share) {
+  return openMemePreview(share);
 }
 
 function addMessagesContact(uid) {
@@ -1078,6 +1276,12 @@ export {
   setMessagesReaction,
   toggleMessagesReactionPicker,
   openMemeFromMessage,
+  openMemePreview,
+  closeMemePreview,
+  togglePreviewLike,
+  downloadPreviewMeme,
+  sharePreviewMeme,
+  initMemePreview,
   addMessagesContact,
   renameMessagesContact,
   deleteMessagesContact,

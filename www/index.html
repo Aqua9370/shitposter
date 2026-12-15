@@ -348,6 +348,38 @@
     <img id="overlayImage" alt="Сгенерированный мем">
     <button type="button" class="dialog-button icon-button" id="overlayClose"><img class="ui-icon" src="icons/close.png" alt="" aria-hidden="true">Закрыть</button>
   </div>
+
+  <div class="meme-preview-overlay" id="memePreviewOverlay" hidden>
+    <div class="meme-preview-panel" id="memePreviewPanel" role="dialog" aria-modal="true" aria-label="Просмотр мема из сообщений">
+      <header class="meme-preview-head">
+        <div class="meme-preview-badges">
+          <span class="meme-preview-badge" id="memePreviewBadge" hidden>#m=—</span>
+          <span class="meme-preview-seed" id="memePreviewSeed">SEED #—</span>
+        </div>
+        <button type="button" class="dialog-button mini-button icon-button" id="memePreviewClose" aria-label="Закрыть просмотр мема">
+          <img class="ui-icon" src="icons/close.png" alt="" aria-hidden="true">Закрыть
+        </button>
+      </header>
+      <div class="meme-preview-stage">
+        <canvas id="memePreviewCanvas" width="600" height="600" role="img" aria-label="Просмотр мема"></canvas>
+      </div>
+      <p class="meme-preview-hint" id="memePreviewHint">Свайп вправо или вниз — закрыть</p>
+      <div class="meme-preview-actions">
+        <button type="button" class="meme-preview-action" id="memePreviewLike" aria-pressed="false">
+          <img class="ui-icon" id="memePreviewLikeIcon" src="icons/like_empty.png" alt="" aria-hidden="true">
+          <span>Лайк</span>
+        </button>
+        <button type="button" class="meme-preview-action" id="memePreviewDownload">
+          <img class="ui-icon" src="icons/download.png" alt="" aria-hidden="true">
+          <span>Скачать PNG</span>
+        </button>
+        <button type="button" class="meme-preview-action" id="memePreviewShare">
+          <img class="ui-icon" src="icons/share.png" alt="" aria-hidden="true">
+          <span>Поделиться</span>
+        </button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script type="module" src="./js/main.js"></script>

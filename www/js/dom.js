@@ -92,6 +92,17 @@ import { state } from "./state.js";
   const imageOverlay = document.getElementById("imageOverlay");
   const overlayImage = document.getElementById("overlayImage");
   const overlayClose = document.getElementById("overlayClose");
+  const memePreviewOverlay = document.getElementById("memePreviewOverlay");
+  const memePreviewPanel = document.getElementById("memePreviewPanel");
+  const memePreviewBadge = document.getElementById("memePreviewBadge");
+  const memePreviewSeed = document.getElementById("memePreviewSeed");
+  const memePreviewCanvas = document.getElementById("memePreviewCanvas");
+  const memePreviewClose = document.getElementById("memePreviewClose");
+  const memePreviewHint = document.getElementById("memePreviewHint");
+  const memePreviewLike = document.getElementById("memePreviewLike");
+  const memePreviewLikeIcon = document.getElementById("memePreviewLikeIcon");
+  const memePreviewDownload = document.getElementById("memePreviewDownload");
+  const memePreviewShare = document.getElementById("memePreviewShare");
   const directShareContact = document.getElementById("directShareContact");
   const directShareUid = document.getElementById("directShareUid");
   const directShareSend = document.getElementById("directShareSend");
@@ -207,6 +218,17 @@ export const dom = {
   imageOverlay,
   overlayImage,
   overlayClose,
+  memePreviewOverlay,
+  memePreviewPanel,
+  memePreviewBadge,
+  memePreviewSeed,
+  memePreviewCanvas,
+  memePreviewClose,
+  memePreviewHint,
+  memePreviewLike,
+  memePreviewLikeIcon,
+  memePreviewDownload,
+  memePreviewShare,
   directShareContact,
   directShareUid,
   directShareSend,

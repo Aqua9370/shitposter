@@ -82,9 +82,12 @@ import {
   addMessagesContact,
   sendCurrentMemeFromMessages,
   copyMyUidValue,
-  shareMyUidValue
+  shareMyUidValue,
+  closeMemePreview,
+  initMemePreview
 } from "./features/messages.js";
 import { closeComments, submitComment } from "./features/comments.js";
+import { consumeSuppressedPop } from "./ui/historyNav.js";
 import {
   openStatsDialog,
   setStatsTab,
@@ -193,6 +196,7 @@ const {
   imageOverlay,
   overlayImage,
   overlayClose,
+  memePreviewOverlay,
   directShareContact,
   directShareUid,
   directShareSend,
@@ -244,6 +248,10 @@ const {
 
   /* ============ DIALOGS ============ */
 
+  const dialogStack = [];
+  const dialogElements = [seedDialog, shareDialog, statsDialog, dictDialog];
+  let exitArmedUntil = 0;
+
   function openDialog(dialog) {
     if (typeof dialog.showModal === "function") {
       if (!dialog.open) {
@@ -252,6 +260,11 @@ const {
     } else {
       dialog.setAttribute("open", "");
     }
+    const index = dialogStack.indexOf(dialog);
+    if (index >= 0) {
+      dialogStack.splice(index, 1);
+    }
+    dialogStack.push(dialog);
   }
 
   function closeDialog(dialog) {
@@ -260,24 +273,52 @@ const {
     } else {
       dialog.removeAttribute("open");
     }
+    const index = dialogStack.indexOf(dialog);
+    if (index >= 0) {
+      dialogStack.splice(index, 1);
+    }
   }
 
-  function closeTopLayer() {
-    if (!imageOverlay.hidden) {
-      imageOverlay.hidden = true;
-      overlayImage.removeAttribute("src");
+  function closeImageOverlay() {
+    if (imageOverlay.hidden) {
+      return false;
+    }
+    imageOverlay.hidden = true;
+    overlayImage.removeAttribute("src");
+    return true;
+  }
+
+  function closeTopDialog() {
+    for (let index = dialogStack.length - 1; index >= 0; index -= 1) {
+      if (dialogStack[index].open) {
+        closeDialog(dialogStack[index]);
+        return true;
+      }
+    }
+    for (let index = dialogElements.length - 1; index >= 0; index -= 1) {
+      if (dialogElements[index].open) {
+        closeDialog(dialogElements[index]);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function closeTopLayer(options) {
+    const fromHistory = Boolean(options && options.fromHistory);
+    if (closeImageOverlay()) {
+      return true;
+    }
+    if (!memePreviewOverlay.hidden) {
+      closeMemePreview({ fromHistory });
       return true;
     }
     if (!commentsSheet.hidden) {
       closeComments();
       return true;
     }
-    const dialogs = [shareDialog, seedDialog, statsDialog, dictDialog];
-    for (let index = 0; index < dialogs.length; index += 1) {
-      if (dialogs[index].open) {
-        closeDialog(dialogs[index]);
-        return true;
-      }
+    if (closeTopDialog()) {
+      return true;
     }
     if (app.classList.contains("words-open")) {
       setWordsPanel(false);
@@ -288,6 +329,62 @@ const {
       return true;
     }
     return false;
+  }
+
+  function handleLayerBack() {
+    if (closeTopLayer({ fromHistory: true })) {
+      return true;
+    }
+    if (state.activeTab === "messages" && state.activeMessagesPeer) {
+      showMessagesList({ fromHistory: true });
+      return true;
+    }
+    return false;
+  }
+
+  function handleBackNavigation() {
+    if (closeTopLayer()) {
+      return true;
+    }
+    if (state.activeTab === "messages") {
+      if (state.activeMessagesPeer) {
+        showMessagesList();
+      } else {
+        switchTab("feed");
+      }
+      return true;
+    }
+    if (state.activeTab === "community") {
+      switchTab("feed");
+      return true;
+    }
+
+    const now = Date.now();
+    if (now < exitArmedUntil) {
+      exitArmedUntil = 0;
+      const nativeApp = isNativePlatform() ? nativePlugin("App") : null;
+      if (nativeApp) {
+        try {
+          if (typeof nativeApp.exitApp === "function") {
+            nativeApp.exitApp();
+            return true;
+          }
+        } catch (error) {
+        }
+        try {
+          if (typeof nativeApp.minimizeApp === "function") {
+            nativeApp.minimizeApp();
+            return true;
+          }
+        } catch (error) {
+        }
+      }
+      return true;
+    }
+
+    exitArmedUntil = now + 2000;
+    showToast("Нажмите ещё раз, чтобы выйти", 2000);
+    return true;
   }
 
   function openSeedDialog() {
@@ -379,6 +476,17 @@ const {
   /* ============ EVENTS ============ */
 
   function bindEvents() {
+    dialogElements.forEach((dialog) => {
+      dialog.addEventListener("close", () => {
+        const index = dialogStack.indexOf(dialog);
+        if (index >= 0) {
+          dialogStack.splice(index, 1);
+        }
+      });
+    });
+
+    initMemePreview();
+
     tabButtons.forEach((button) => {
       button.addEventListener("click", () => switchTab(button.dataset.tab));
     });
@@ -483,7 +591,7 @@ const {
       }
     });
     messagesSendMeme.addEventListener("click", sendCurrentMemeFromMessages);
-    messagesBack.addEventListener("click", showMessagesList);
+    messagesBack.addEventListener("click", () => showMessagesList());
 
     directShareContact.addEventListener("change", () => {
       const value = directShareContact.value;
@@ -634,6 +742,12 @@ const {
     }, { passive: true });
 
     window.addEventListener("keydown", (event) => {
+      if (!memePreviewOverlay.hidden) {
+        if (event.key === "Escape") {
+          closeMemePreview();
+        }
+        return;
+      }
       if (!commentsSheet.hidden) {
         if (event.key === "Escape") {
           closeComments();
@@ -764,22 +878,105 @@ const {
       }
     });
 
+    window.addEventListener("popstate", () => {
+      if (consumeSuppressedPop()) {
+        return;
+      }
+      handleLayerBack();
+    });
+
+    const tabOrder = ["generator", "community", "messages"];
+    let tabSwipe = null;
+
+    function hasBlockingLayer() {
+      if (!imageOverlay.hidden || !memePreviewOverlay.hidden || !commentsSheet.hidden) {
+        return true;
+      }
+      return Boolean(document.querySelector("dialog[open]"));
+    }
+
+    function isHorizontalScroller(node) {
+      let current = node;
+      while (current && current !== app) {
+        const style = window.getComputedStyle(current);
+        if ((style.overflowX === "auto" || style.overflowX === "scroll") &&
+          current.scrollWidth > current.clientWidth + 2) {
+          return true;
+        }
+        current = current.parentElement;
+      }
+      return false;
+    }
+
+    function isBlockedSwipeTarget(target) {
+      if (!(target instanceof Element)) {
+        return true;
+      }
+      if (target.closest("input, textarea, select, button, a, [contenteditable='true']")) {
+        return true;
+      }
+      if (target.closest(".toolbar, .tab-switch, .action-rail, .canvas-tools, .segmented")) {
+        return true;
+      }
+      return isHorizontalScroller(target);
+    }
+
+    app.addEventListener("touchstart", (event) => {
+      tabSwipe = null;
+      if (event.touches.length !== 1 || hasBlockingLayer()) {
+        return;
+      }
+      const touch = event.touches[0];
+      const startX = touch.clientX;
+      if (startX < 24 || startX > window.innerWidth - 24) {
+        return;
+      }
+      if (isBlockedSwipeTarget(event.target)) {
+        return;
+      }
+      tabSwipe = { x: startX, y: touch.clientY };
+    }, { passive: true });
+
+    app.addEventListener("touchend", (event) => {
+      if (!tabSwipe) {
+        return;
+      }
+      const start = tabSwipe;
+      tabSwipe = null;
+      if (hasBlockingLayer()) {
+        return;
+      }
+      const touch = event.changedTouches && event.changedTouches[0];
+      if (!touch) {
+        return;
+      }
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      if (Math.abs(dx) <= 64 || Math.abs(dx) <= Math.abs(dy) * 1.7) {
+        return;
+      }
+      if (state.activeTab === "messages" &&
+        state.activeMessagesPeer &&
+        dx > 0 &&
+        window.innerWidth <= 768) {
+        showMessagesList();
+        return;
+      }
+      const index = tabOrder.indexOf(state.activeTab);
+      const nextIndex = index + (dx < 0 ? 1 : -1);
+      if (index >= 0 && nextIndex >= 0 && nextIndex < tabOrder.length) {
+        switchTab(tabOrder[nextIndex]);
+      }
+    }, { passive: true });
+
+    app.addEventListener("touchcancel", () => {
+      tabSwipe = null;
+    }, { passive: true });
+
     const nativeApp = isNativePlatform() ? nativePlugin("App") : null;
     if (nativeApp && typeof nativeApp.addListener === "function") {
-      nativeApp.addListener("backButton", (event) => {
-        if (closeTopLayer()) {
-          return;
-        }
-        if (event && event.canGoBack) {
-          window.history.back();
-          return;
-        }
-        try {
-          if (typeof nativeApp.minimizeApp === "function") {
-            nativeApp.minimizeApp();
-          }
-        } catch (error) {
-        }
+      nativeApp.addListener("backButton", () => {
+        handleBackNavigation();
       });
     }
 
@@ -960,5 +1157,7 @@ uiActions.openDialog = openDialog;
 uiActions.closeDialog = closeDialog;
 uiActions.refreshInboxBadge = refreshInboxBadge;
 uiActions.syncCommunityLike = syncCommunityLike;
+
+export { handleBackNavigation };
 
 init();
