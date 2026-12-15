@@ -1,0 +1,428 @@
+  /* ---------- feed ---------- */
+
+  .feed {
+    position: fixed;
+    top: var(--header-h);
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: calc(100vh - var(--header-h));
+    height: calc(100dvh - var(--header-h));
+    overflow-x: hidden;
+    overflow-y: scroll;
+    scroll-behavior: auto;
+    scroll-snap-type: y mandatory;
+    scroll-snap-stop: always;
+    overscroll-behavior: contain;
+    overflow-anchor: none;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    background: #000;
+    outline: none;
+  }
+
+  .feed::-webkit-scrollbar {
+    display: none;
+  }
+
+  .card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    background:
+      radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.035), transparent 36%),
+      #000;
+  }
+
+  .canvas-shell {
+    position: relative;
+    width: var(--canvas-size);
+    height: var(--canvas-size);
+    max-width: 100%;
+    border-radius: 10px;
+    isolation: isolate;
+  }
+
+  .canvas-shell::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 8%;
+    border-radius: 30%;
+    background: linear-gradient(135deg, rgba(254, 44, 85, 0.28), rgba(37, 244, 238, 0.22));
+    filter: blur(34px);
+    opacity: 0.3;
+  }
+
+  .canvas-shell::after {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: inherit;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.66);
+    pointer-events: none;
+  }
+
+  .meme-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    border-radius: inherit;
+    background: #151515;
+    image-rendering: auto;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+
+  .meme-canvas.pending {
+    background: linear-gradient(110deg, #141419 8%, #23232c 18%, #141419 33%);
+    background-size: 220% 100%;
+    animation: shimmer 1.4s linear infinite;
+  }
+
+  @keyframes shimmer {
+    from { background-position: 120% 0; }
+    to { background-position: -120% 0; }
+  }
+
+  /* ---------- action rail ---------- */
+
+  .action-rail {
+    position: fixed;
+    top: 50%;
+    right: max(8px, calc((100vw - var(--canvas-size)) / 2 - 68px));
+    z-index: 42;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    transform: translateY(-50%);
+  }
+
+  .rail-button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    width: 58px;
+    min-height: 60px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #fff;
+    text-align: center;
+  }
+
+  .rail-icon {
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 50%;
+    background: rgba(22, 22, 27, 0.66);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transition: transform 130ms ease, background 150ms ease, border-color 150ms ease;
+  }
+
+  .rail-button:active .rail-icon {
+    transform: scale(0.9);
+  }
+
+  .rail-button svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.9;
+    pointer-events: none;
+  }
+
+  .rail-label {
+    color: #f2f2f5;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1;
+    text-shadow: 0 1px 4px #000;
+    white-space: nowrap;
+  }
+
+  .rail-count {
+    min-height: 9px;
+    color: #b9b9c2;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1;
+    text-shadow: 0 1px 4px #000;
+  }
+
+  .rail-button.liked {
+    color: var(--accent);
+  }
+
+  .rail-button.liked .rail-icon {
+    border-color: rgba(254, 44, 85, 0.62);
+    background: rgba(254, 44, 85, 0.24);
+    box-shadow: 0 8px 24px rgba(254, 44, 85, 0.24);
+  }
+
+  .rail-button.liked svg {
+    fill: var(--accent);
+    stroke: var(--accent);
+  }
+
+  .rail-button:disabled {
+    opacity: 0.35;
+    pointer-events: none;
+  }
+
+  .rail-button.pop .rail-icon {
+    animation: likePop 300ms ease;
+  }
+
+  @keyframes likePop {
+    0% { transform: scale(1); }
+    42% { transform: scale(1.2); }
+    72% { transform: scale(0.94); }
+    100% { transform: scale(1); }
+  }
+
+  /* ---------- seed pill ---------- */
+
+  .seed-pill {
+    position: fixed;
+    bottom: calc(14px + var(--safe-bottom));
+    left: calc(12px + var(--safe-left));
+    z-index: 46;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    max-width: calc(100vw - 104px);
+    height: 44px;
+    padding: 0 13px 0 12px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    background: rgba(19, 19, 24, 0.78);
+    color: #d9d9e0;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    user-select: none;
+  }
+
+  .seed-dot {
+    width: 6px;
+    height: 6px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--cyan), var(--accent));
+    box-shadow: 0 0 10px rgba(37, 244, 238, 0.7);
+  }
+
+  .seed-pill strong {
+    min-width: 0;
+    overflow: hidden;
+    color: #fff;
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-overflow: ellipsis;
+    text-transform: none;
+    white-space: nowrap;
+  }
+
+  .seed-pill svg {
+    width: 12px;
+    height: 12px;
+    flex: 0 0 auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.8;
+    opacity: 0.65;
+  }
+
+  .canvas-tools {
+    position: fixed;
+    left: calc((100vw - var(--canvas-size)) / 2);
+    top: calc(50% + var(--header-h) / 2 + var(--canvas-size) / 2 + 14px);
+    z-index: 46;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(100vw - var(--safe-left) - var(--safe-right) - 24px);
+  }
+
+  .canvas-tools .seed-pill {
+    position: static;
+    bottom: auto;
+    left: auto;
+    min-width: 0;
+    max-width: min(240px, calc(100vw - 190px));
+    flex: 0 1 auto;
+  }
+
+  .lines-toggle {
+    flex: 0 0 auto;
+    height: 36px;
+    padding: 3px;
+    border-color: rgba(255, 255, 255, 0.16);
+    background: rgba(19, 19, 24, 0.78);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
+  .lines-toggle button {
+    height: 28px;
+    min-height: 28px;
+    padding: 0 9px;
+    font-size: 10px;
+  }
+
+  /* ---------- community card extras ---------- */
+
+  .card-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    max-width: 100%;
+    max-height: 100%;
+  }
+
+  .card-rail {
+    position: absolute;
+    top: 50%;
+    left: calc(50% + var(--canvas-size) / 2 + 14px);
+    z-index: 42;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    transform: translateY(-50%);
+  }
+
+  .meme-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    max-width: calc(100vw - 24px);
+    margin-top: 10px;
+    padding: 7px 13px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    background: rgba(19, 19, 24, 0.78);
+    color: #d9d9e0;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  .meme-badge strong {
+    min-width: 0;
+    overflow: hidden;
+    color: #fff;
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-overflow: ellipsis;
+    text-transform: none;
+  }
+
+  .meme-badge-seed {
+    color: #b9b9c2;
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+
+  /* ---------- community filters ---------- */
+
+  .community-filters {
+    position: fixed;
+    top: var(--header-h);
+    left: 0;
+    right: 0;
+    z-index: 44;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 calc(8px + var(--safe-right)) 0 calc(8px + var(--safe-left));
+    overflow: hidden;
+    background: var(--header-bg);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .community-filters .segmented {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 32px;
+  }
+
+  .community-filters .segmented button {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 26px;
+    min-height: 26px;
+    padding: 0 4px;
+    overflow: hidden;
+    font-size: 9px;
+    text-overflow: ellipsis;
+  }
+
+  .is-community #communityFeed {
+    top: calc(var(--header-h) + 40px);
+    height: calc(100vh - var(--header-h) - 40px);
+    height: calc(100dvh - var(--header-h) - 40px);
+  }
+
+  .is-messages .action-rail,
+  .is-messages .canvas-tools {
+    display: none;
+  }
+
+
+  @media (max-width: 370px) {
+    .community-filters {
+      gap: 4px;
+      padding-left: calc(5px + var(--safe-left));
+      padding-right: calc(5px + var(--safe-right));
+    }
+
+    .community-filters .segmented button {
+      padding: 0 2px;
+      font-size: 8px;
+      letter-spacing: -0.02em;
+    }
+  }
+

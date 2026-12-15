@@ -1,0 +1,893 @@
+  /* ---------- messages page ---------- */
+
+  .messages-page {
+    position: fixed;
+    top: var(--header-h);
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: grid;
+    grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+    overflow: hidden;
+    background: #0a0a0d;
+  }
+
+  .messages-sidebar {
+    min-height: 0;
+    overflow: hidden;
+    border-right: 1px solid rgba(255, 255, 255, 0.09);
+    background: #0e0e12;
+  }
+
+  .messages-sidebar-scroll {
+    height: 100%;
+    padding: 16px 14px calc(22px + var(--safe-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .messages-kicker {
+    margin: 0 0 8px;
+    color: var(--cyan);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+
+  .messages-profile label {
+    display: block;
+    margin: 0 0 6px;
+    color: #b8b8c2;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .messages-uid-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .messages-uid-row input {
+    flex: 1 1 100%;
+    width: 100%;
+    height: 38px;
+    padding: 0 11px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    outline: none;
+    background: #09090c;
+    color: #cfcfd8;
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 10px;
+  }
+
+  .messages-uid-row button {
+    flex: 1 1 0;
+    min-height: 34px;
+    padding: 0 8px;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    color: #e9e9ee;
+    font-size: 9px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  .messages-uid-row button:first-of-type {
+    border-color: transparent;
+    background: #fff;
+    color: #050505;
+  }
+
+  .messages-hint {
+    margin: 8px 0 0;
+    color: #85858f;
+    font-size: 10px;
+    line-height: 1.45;
+  }
+
+  .messages-contact-form {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 7px;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .messages-contact-form input {
+    height: 38px;
+    padding: 0 11px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    outline: none;
+    background: #09090c;
+    color: #fff;
+    font-size: 11px;
+  }
+
+  .messages-contact-form input:focus,
+  .messages-uid-row input:focus {
+    border-color: rgba(37, 244, 238, 0.7);
+    box-shadow: 0 0 0 3px rgba(37, 244, 238, 0.1);
+  }
+
+  .messages-contact-form button {
+    min-height: 38px;
+    border: 0;
+    border-radius: 10px;
+    background: #fff;
+    color: #050505;
+    font-size: 11px;
+    font-weight: 800;
+  }
+
+  .messages-list-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 18px 0 8px;
+  }
+
+  .messages-list-head h2 {
+    margin: 0;
+    color: #d9d9e0;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .messages-list-count {
+    color: #7c7c87;
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 10px;
+  }
+
+  .messages-contact-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .messages-contact-item {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    width: 100%;
+    padding: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 13px;
+    background: rgba(255, 255, 255, 0.035);
+    color: #fff;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .messages-contact-item.active {
+    border-color: rgba(37, 244, 238, 0.55);
+    background: rgba(37, 244, 238, 0.08);
+  }
+
+  .messages-contact-item.unread {
+    border-color: rgba(254, 44, 85, 0.42);
+  }
+
+  .messages-contact-item:active {
+    transform: scale(0.995);
+  }
+
+  .messages-contact-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .messages-contact-avatar {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: linear-gradient(145deg, rgba(254, 44, 85, 0.35), rgba(37, 244, 238, 0.22));
+    color: #fff;
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+
+  .messages-contact-meta {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .messages-contact-name {
+    overflow: hidden;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .messages-contact-uid {
+    margin-top: 1px;
+    overflow: hidden;
+    color: #85858f;
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 9px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .messages-unread-badge {
+    display: inline-grid;
+    place-items: center;
+    min-width: 18px;
+    height: 18px;
+    flex: 0 0 auto;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 9px;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  .messages-contact-last {
+    display: -webkit-box;
+    overflow: hidden;
+    color: #a9a9b4;
+    font-size: 10px;
+    line-height: 1.35;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .messages-contact-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .messages-contact-actions .mini-action {
+    min-height: 27px;
+    padding: 0 8px;
+    font-size: 8.5px;
+  }
+
+  .messages-empty-hint {
+    margin: 10px 0 0;
+    color: #777782;
+    font-size: 10px;
+    line-height: 1.45;
+  }
+
+  .messages-chat {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background:
+      radial-gradient(circle at 72% 10%, rgba(37, 244, 238, 0.06), transparent 38%),
+      #0a0a0d;
+  }
+
+  .messages-chat-empty {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    height: 100%;
+    padding: 28px;
+    color: #85858f;
+    text-align: center;
+  }
+
+  .messages-chat-emoji {
+    display: grid;
+    place-items: center;
+    width: 66px;
+    height: 66px;
+    margin-bottom: 14px;
+    border: 1px solid rgba(37, 244, 238, 0.26);
+    border-radius: 50%;
+    background: rgba(37, 244, 238, 0.08);
+    font-size: 29px;
+  }
+
+  .messages-chat-empty h2 {
+    margin: 0 0 7px;
+    color: #fff;
+    font-size: 19px;
+  }
+
+  .messages-chat-empty p {
+    max-width: 300px;
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.5;
+  }
+
+  .messages-chat-panel {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .messages-chat-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex: 0 0 auto;
+    min-height: 52px;
+    padding: 8px calc(12px + var(--safe-right)) 8px calc(12px + var(--safe-left));
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(14, 14, 18, 0.94);
+  }
+
+  .messages-back {
+    display: none;
+    min-height: 34px;
+    padding: 0 10px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  .messages-chat-person {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .messages-chat-person strong {
+    display: block;
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 800;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .messages-chat-person span {
+    display: block;
+    margin-top: 1px;
+    overflow: hidden;
+    color: #7f7f8a;
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 9px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .messages-add-contact {
+    min-height: 32px;
+    padding: 0 10px;
+    border: 1px solid rgba(37, 244, 238, 0.38);
+    border-radius: 999px;
+    background: rgba(37, 244, 238, 0.1);
+    color: #9ff8f4;
+    font-size: 9px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  .messages-thread {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    padding: 14px calc(14px + var(--safe-right)) 16px calc(14px + var(--safe-left));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .messages-thread-state {
+    margin: auto;
+    padding: 24px;
+    color: #85858f;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  .messages-msg-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    max-width: 100%;
+  }
+
+  .messages-msg-row.outgoing {
+    align-items: flex-end;
+  }
+
+  .messages-bubble {
+    width: fit-content;
+    max-width: min(76%, 540px);
+    padding: 9px 11px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px 14px 14px 4px;
+    background: #17171d;
+    color: #ececf1;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .messages-msg-row.outgoing .messages-bubble {
+    border-color: rgba(37, 244, 238, 0.24);
+    border-radius: 14px 14px 4px 14px;
+    background: rgba(37, 244, 238, 0.12);
+  }
+
+  .messages-msg-time {
+    margin-top: 3px;
+    color: #6f6f7a;
+    font-size: 8px;
+    font-weight: 600;
+  }
+
+  .messages-msg-row.outgoing .messages-msg-time {
+    text-align: right;
+  }
+
+  .messages-meme {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 190px;
+  }
+
+  .messages-meme-top {
+    color: #fff;
+    font-family: Impact, "Arial Black", sans-serif;
+    font-size: 15px;
+    letter-spacing: 0.02em;
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+  }
+
+  .messages-meme-bottom {
+    color: #f1f1f5;
+    font-family: Impact, "Arial Black", sans-serif;
+    font-size: 13px;
+    letter-spacing: 0.02em;
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+  }
+
+  .messages-meme-modes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .messages-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 7px;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    color: #b7b7c2;
+    font-size: 8px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .messages-meme-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .messages-meme-actions button,
+  .messages-reaction-send {
+    min-height: 29px;
+    padding: 0 9px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #f1f1f5;
+    font-size: 9px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  .messages-meme-actions button.primary,
+  .messages-reaction-send {
+    border-color: transparent;
+    background: #fff;
+    color: #050505;
+  }
+
+  .messages-reaction {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border: 1px solid rgba(254, 44, 85, 0.3);
+    border-radius: 999px;
+    background: rgba(254, 44, 85, 0.12);
+    color: #ffb7c5;
+    font-size: 11px;
+    line-height: 1;
+  }
+
+  .messages-reaction-picker {
+    width: min(100%, 290px);
+    margin-top: 8px;
+    padding: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    background: #101014;
+  }
+
+  .messages-reaction-picker h4 {
+    margin: 0 0 6px;
+    color: #b8b8c2;
+    font-size: 8px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .messages-emoji-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(34px, 1fr));
+    gap: 4px;
+  }
+
+  .emoji-item {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    min-height: 34px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.04);
+    color: #fff;
+    font-size: 19px;
+    line-height: 1;
+  }
+
+  .emoji-item:active {
+    transform: scale(0.94);
+  }
+
+  .emoji-item img {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+  }
+
+  .messages-reaction-footer {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 7px;
+  }
+
+  .messages-reaction-status {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: #8f8f9a;
+    font-size: 9px;
+    line-height: 1.3;
+  }
+
+  .messages-emoji-body {
+    font-size: 40px;
+    line-height: 1.05;
+  }
+
+  .messages-reply-note {
+    display: block;
+    margin-bottom: 4px;
+    color: #8f8f9a;
+    font-size: 9px;
+    font-weight: 700;
+  }
+
+  .messages-composer {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 7px;
+    padding: 9px calc(10px + var(--safe-right)) calc(10px + var(--safe-bottom)) calc(10px + var(--safe-left));
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    background: #0e0e12;
+  }
+
+  .messages-emoji-quick {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    padding-bottom: 1px;
+    scrollbar-width: none;
+  }
+
+  .messages-emoji-quick::-webkit-scrollbar {
+    display: none;
+  }
+
+  .messages-emoji-quick .emoji-item {
+    width: 38px;
+    min-width: 38px;
+    min-height: 38px;
+    font-size: 20px;
+  }
+
+  .messages-send-meme {
+    min-height: 40px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 12px;
+    background: #fff;
+    color: #050505;
+    font-size: 11px;
+    font-weight: 800;
+  }
+
+  @media (max-width: 768px) {
+    .messages-page {
+      grid-template-columns: 1fr;
+    }
+
+    .messages-sidebar {
+      border-right: 0;
+    }
+
+    .messages-sidebar-scroll {
+      padding-left: calc(12px + var(--safe-left));
+      padding-right: calc(12px + var(--safe-right));
+    }
+
+    .messages-chat {
+      display: none;
+    }
+
+    .messages-page.chat-open .messages-sidebar {
+      display: none;
+    }
+
+    .messages-page.chat-open .messages-chat {
+      display: flex;
+    }
+
+    .messages-back {
+      display: inline-flex;
+    }
+
+    .messages-bubble {
+      max-width: 84%;
+    }
+
+    .messages-meme {
+      min-width: 160px;
+    }
+  }
+
+  .inline-badge {
+    display: inline-grid;
+    place-items: center;
+    min-width: 16px;
+    height: 16px;
+    margin-left: 4px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 9px;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  .inbox-body {
+    width: min(calc(100vw - 24px), 520px);
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .uid-row {
+    display: flex;
+    align-items: stretch;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .uid-row input {
+    flex: 1 1 140px;
+    min-width: 0;
+    font-size: 11px !important;
+  }
+
+  .uid-row .mini-button {
+    flex: 1 1 auto;
+  }
+
+  .mini-button {
+    min-height: 34px;
+    height: 34px;
+    padding: 0 11px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 18px;
+  }
+
+  .section-head h3 {
+    margin: 0;
+    color: #d9d9e0;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .inbox-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .contact-meta {
+    min-width: 0;
+  }
+
+  .contact-name {
+    overflow: hidden;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.25;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .contact-uid {
+    margin-top: 2px;
+    overflow: hidden;
+    color: #8f8f9a;
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .contact-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .mini-action {
+    min-height: 30px;
+    padding: 0 9px;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    color: #e6e6ec;
+    font-size: 9px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .mini-action.danger {
+    border-color: rgba(254, 44, 85, 0.4);
+    color: #ff8fa5;
+  }
+
+  .inbox-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    width: 100%;
+    padding: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 13px;
+    background: rgba(255, 255, 255, 0.04);
+    color: #fff;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .inbox-item.unread {
+    border-color: rgba(254, 44, 85, 0.55);
+    background: rgba(254, 44, 85, 0.1);
+  }
+
+  .inbox-item:active {
+    transform: scale(0.995);
+  }
+
+  .inbox-dot {
+    width: 8px;
+    height: 8px;
+    flex: 0 0 auto;
+    margin-top: 5px;
+    border-radius: 50%;
+    background: transparent;
+  }
+
+  .inbox-item.unread .inbox-dot {
+    background: var(--accent);
+    box-shadow: 0 0 8px rgba(254, 44, 85, 0.9);
+  }
+
+  .inbox-main {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .inbox-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .inbox-sender {
+    overflow: hidden;
+    font-size: 12px;
+    font-weight: 800;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .inbox-when {
+    flex: 0 0 auto;
+    color: #8f8f9a;
+    font-size: 9px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .inbox-preview {
+    display: -webkit-box;
+    margin-top: 3px;
+    overflow: hidden;
+    color: #bcbcc6;
+    font-size: 11px;
+    line-height: 1.35;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .inbox-preview strong {
+    color: var(--cyan);
+    font-weight: 700;
+  }
+
+  .inbox-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 7px;
+  }
+
