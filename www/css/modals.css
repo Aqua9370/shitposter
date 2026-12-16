@@ -596,6 +596,109 @@
   }
 
 
+  /* ---------- caption overlay ---------- */
+
+  .caption-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 160;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: calc(12px + var(--safe-top)) calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(12px + var(--safe-left));
+    background: rgba(4, 4, 8, 0.86);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    overscroll-behavior: contain;
+  }
+
+  .caption-overlay[hidden] {
+    display: none;
+  }
+
+  .caption-panel {
+    width: min(100%, 420px);
+    padding: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 20px;
+    background: #17171c;
+    box-shadow: 0 30px 100px rgba(0, 0, 0, 0.7);
+  }
+
+  .caption-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 0 12px;
+  }
+
+  .caption-head h2 {
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.2;
+  }
+
+  .caption-head .dialog-button {
+    flex: 0 0 auto;
+    min-height: 34px;
+    padding: 0 10px;
+  }
+
+  .caption-form {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .caption-label {
+    margin: 0 0 7px;
+    color: #b8b8c2;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .caption-form textarea {
+    width: 100%;
+    min-height: 96px;
+    max-height: 180px;
+    padding: 12px;
+    resize: none;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 12px;
+    outline: none;
+    background: #0c0c10;
+    color: #fff;
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .caption-form textarea:focus {
+    border-color: rgba(37, 244, 238, 0.7);
+    box-shadow: 0 0 0 3px rgba(37, 244, 238, 0.1);
+  }
+
+  .caption-meta {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 6px;
+  }
+
+  .caption-count {
+    color: #85858f;
+    font-family: Consolas, "Cascadia Code", monospace;
+    font-size: 10px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .caption-form .dialog-button[disabled] {
+    opacity: 0.55;
+    cursor: default;
+  }
+
   /* ---------- mobile ---------- */
 
   @media (max-width: 768px) {

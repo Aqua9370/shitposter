@@ -329,6 +329,27 @@
     </div>
   </dialog>
 
+  <div class="caption-overlay" id="captionOverlay" hidden>
+    <div class="caption-panel" id="captionPanel" role="dialog" aria-modal="true" aria-labelledby="captionTitle">
+      <header class="caption-head">
+        <h2 id="captionTitle">Опубликовать в Находки</h2>
+        <button type="button" class="dialog-button mini-button icon-button" id="captionClose" aria-label="Закрыть">✕</button>
+      </header>
+      <form class="caption-form" id="captionForm">
+        <label class="caption-label" for="captionInput">Подпись</label>
+        <textarea id="captionInput" maxlength="140" rows="3" placeholder="Подпись или заголовок (необязательно, до 140 символов)"></textarea>
+        <div class="caption-meta">
+          <span class="caption-count" id="captionCount">0/140</span>
+        </div>
+        <p class="field-error" id="captionError" hidden></p>
+        <div class="dialog-actions">
+          <button type="button" class="dialog-button" id="captionCancel">Отмена</button>
+          <button type="submit" class="dialog-button primary" id="captionSubmit">Опубликовать</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="sheet-backdrop" id="commentsBackdrop" hidden></div>
   <section class="comments-sheet" id="commentsSheet" aria-label="Комментарии" hidden>
     <header class="comments-head">

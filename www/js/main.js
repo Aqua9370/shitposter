@@ -90,6 +90,7 @@ import {
 } from "./features/messages.js";
 import { closeComments, cancelReply, submitComment } from "./features/comments.js";
 import { consumeSuppressedPop } from "./ui/historyNav.js";
+import { closeCaptionOverlay, isCaptionOverlayOpen } from "./ui/captionOverlay.js";
 import {
   openStatsDialog,
   setStatsTab,
@@ -318,6 +319,10 @@ const {
     }
     if (!memePreviewOverlay.hidden) {
       closeMemePreview({ fromHistory });
+      return true;
+    }
+    if (isCaptionOverlayOpen()) {
+      closeCaptionOverlay({ fromHistory });
       return true;
     }
     if (!commentsSheet.hidden) {
@@ -776,6 +781,13 @@ const {
     }, { passive: true });
 
     window.addEventListener("keydown", (event) => {
+      if (isCaptionOverlayOpen()) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          closeCaptionOverlay();
+        }
+        return;
+      }
       if (!memePreviewOverlay.hidden) {
         if (event.key === "Escape") {
           closeMemePreview();
@@ -924,6 +936,9 @@ const {
 
     function hasBlockingLayer() {
       if (!imageOverlay.hidden || !memePreviewOverlay.hidden || !commentsSheet.hidden) {
+        return true;
+      }
+      if (isCaptionOverlayOpen()) {
         return true;
       }
       return Boolean(document.querySelector("dialog[open]"));

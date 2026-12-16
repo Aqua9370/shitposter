@@ -103,6 +103,16 @@ import { state } from "./state.js";
   const memePreviewLikeIcon = document.getElementById("memePreviewLikeIcon");
   const memePreviewDownload = document.getElementById("memePreviewDownload");
   const memePreviewShare = document.getElementById("memePreviewShare");
+  const captionOverlay = document.getElementById("captionOverlay");
+  const captionPanel = document.getElementById("captionPanel");
+  const captionTitle = document.getElementById("captionTitle");
+  const captionClose = document.getElementById("captionClose");
+  const captionForm = document.getElementById("captionForm");
+  const captionInput = document.getElementById("captionInput");
+  const captionCount = document.getElementById("captionCount");
+  const captionError = document.getElementById("captionError");
+  const captionCancel = document.getElementById("captionCancel");
+  const captionSubmit = document.getElementById("captionSubmit");
   const directShareContact = document.getElementById("directShareContact");
   const directShareUid = document.getElementById("directShareUid");
   const directShareSend = document.getElementById("directShareSend");
@@ -232,6 +242,16 @@ export const dom = {
   memePreviewLikeIcon,
   memePreviewDownload,
   memePreviewShare,
+  captionOverlay,
+  captionPanel,
+  captionTitle,
+  captionClose,
+  captionForm,
+  captionInput,
+  captionCount,
+  captionError,
+  captionCancel,
+  captionSubmit,
   directShareContact,
   directShareUid,
   directShareSend,

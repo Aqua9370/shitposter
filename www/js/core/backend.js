@@ -739,6 +739,7 @@ import { canonicalSeed } from "../engine/prng.js";
         text_mode: TEXT_MODES.has(row.text_mode) ? row.text_mode : "dict",
         top_text: String(row.top_text == null ? "" : row.top_text),
         bottom_text: String(row.bottom_text == null ? "" : row.bottom_text),
+        caption: typeof row.caption === "string" ? row.caption : "",
         likes: statsCount(row.likes),
         views: statsCount(row.views),
         comments_count: statsCount(row.comments_count),
@@ -811,6 +812,7 @@ import { canonicalSeed } from "../engine/prng.js";
       const source = memeData && typeof memeData === "object" ? memeData : {};
       const requested = String(source.id == null ? "" : source.id);
       const id = /^[A-Za-z0-9]{6}$/.test(requested) ? requested : makeShortId();
+      const caption = String(source.caption == null ? "" : source.caption).trim().slice(0, 140);
       const row = {
         id,
         device_id: myUid || String(getDeviceId()),
@@ -819,6 +821,7 @@ import { canonicalSeed } from "../engine/prng.js";
         text_mode: TEXT_MODES.has(source.text_mode) ? source.text_mode : "dict",
         top_text: String(source.top_text == null ? "" : source.top_text),
         bottom_text: String(source.bottom_text == null ? "" : source.bottom_text),
+        caption,
         likes: statsCount(source.likes),
         views: statsCount(source.views),
         created_at: typeof source.created_at === "string" ? source.created_at : new Date().toISOString()
@@ -1047,6 +1050,37 @@ import { canonicalSeed } from "../engine/prng.js";
         throw new Error("update failed");
       }
       return true;
+    }
+
+    async function updateMemeCaption(memeId, caption) {
+      const id = String(memeId == null ? "" : memeId).trim();
+      if (!/^[A-Za-z0-9]{1,16}$/.test(id)) {
+        throw new Error("invalid meme id");
+      }
+      const cleanCaption = String(caption == null ? "" : caption).trim().slice(0, 140);
+
+      if (!remoteEnabled()) {
+        const list = loadCommunityMock();
+        const target = list.find((item) => item && item.id === id);
+        if (!target) {
+          throw new Error("meme not found");
+        }
+        target.caption = cleanCaption;
+        saveCommunityMock(list);
+        return cloneMeme(target);
+      }
+
+      const response = await restFetch(remoteRpcUrl("update_meme_caption"), {
+        method: "POST",
+        headers: restHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ p_meme_id: id, p_caption: cleanCaption })
+      });
+      if (!response || !response.ok) {
+        throw new Error("caption update failed");
+      }
+      const payload = await response.json().catch(() => null);
+      const row = Array.isArray(payload) ? payload[0] : payload;
+      return row ? cloneMeme(row) : null;
     }
 
     async function postDirectShare(payload) {
@@ -1307,6 +1341,7 @@ import { canonicalSeed } from "../engine/prng.js";
       fetchCommunityMemes,
       getMemeByShortId,
       updateMeme,
+      updateMemeCaption,
       postDirectShare,
       fetchDirectShares,
       fetchSentShares,

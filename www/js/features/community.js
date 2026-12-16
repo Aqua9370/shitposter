@@ -16,6 +16,7 @@ import { getDeviceId } from "../core/identity.js";
 import { shortSeed } from "../engine/prng.js";
 import { getMemeText, normalizeCaption, isLongTextMode } from "../engine/text.js";
 import { renderMeme } from "../ui/render.js";
+import { openCaptionOverlay } from "../ui/captionOverlay.js";
 import { switchTab } from "../ui/tabs.js";
 import { attachDoubleTapLike } from "../ui/doubleTapLike.js";
 import { cancelCanvasLoads } from "./feed.js";
@@ -230,6 +231,67 @@ function makeCommunityCard(meme) {
   stage.appendChild(badge);
   el.appendChild(stage);
 
+  const myUid = getDeviceId();
+  const isOp = Boolean(myUid && data.device_id && data.device_id === myUid);
+  let currentCaption = typeof data.caption === "string" ? data.caption : "";
+
+  const captionRow = document.createElement("div");
+  captionRow.className = "meme-caption-row";
+
+  const captionText = document.createElement("p");
+  captionText.className = "meme-caption";
+  captionText.textContent = currentCaption;
+  captionText.hidden = !currentCaption;
+  captionRow.appendChild(captionText);
+
+  let editCaptionBtn = null;
+  if (isOp) {
+    editCaptionBtn = document.createElement("button");
+    editCaptionBtn.type = "button";
+    editCaptionBtn.className = "meme-caption-edit";
+    editCaptionBtn.textContent = "✎";
+    editCaptionBtn.title = currentCaption ? "Изменить подпись" : "Добавить подпись";
+    editCaptionBtn.setAttribute("aria-label", editCaptionBtn.title);
+    captionRow.appendChild(editCaptionBtn);
+
+    editCaptionBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openCaptionOverlay({
+        mode: "edit",
+        caption: currentCaption,
+        onSubmit: async (cleanCaption) => {
+          let nextCaption = cleanCaption;
+          try {
+            const updated = await backendAdapter.updateMemeCaption(id, cleanCaption);
+            if (updated && typeof updated.caption === "string") {
+              nextCaption = updated.caption;
+            }
+          } catch (error) {
+            showToast("Не удалось обновить подпись");
+            return false;
+          }
+          currentCaption = nextCaption;
+          data.caption = nextCaption;
+          const stored = state.communityMemes.find((item) => item && String(item.id) === id);
+          if (stored) {
+            stored.caption = nextCaption;
+          }
+          captionText.textContent = nextCaption;
+          captionText.hidden = !nextCaption;
+          editCaptionBtn.title = nextCaption ? "Изменить подпись" : "Добавить подпись";
+          editCaptionBtn.setAttribute("aria-label", editCaptionBtn.title);
+          showToast("Подпись обновлена");
+          return true;
+        }
+      });
+    });
+  }
+
+  if (currentCaption || isOp) {
+    stage.appendChild(captionRow);
+  }
+
   const rail = document.createElement("aside");
   rail.className = "card-rail";
   rail.setAttribute("aria-label", "Действия с находкой #" + id);
@@ -322,7 +384,7 @@ function makeCommunityCard(meme) {
       if (!(target instanceof Element)) {
         return true;
       }
-      if (target.closest("button, a, input, textarea, select, label, .meme-badge, [contenteditable='true']")) {
+      if (target.closest("button, a, input, textarea, select, label, .meme-badge, .meme-caption-row, [contenteditable='true']")) {
         return true;
       }
       return !target.closest(".canvas-shell");
@@ -493,8 +555,29 @@ async function publishCurrent() {
     return;
   }
 
+  const contentKey = memeContentKey(communityPayloadFor(entry));
+  const cached = getPublishedMeme(contentKey);
+  const localMatch = state.communityMemes.find((item) => item && memeContentKey(item) === contentKey);
+
+  if (cached || localMatch) {
+    await performPublish(entry, "", contentKey);
+    return;
+  }
+
+  openCaptionOverlay({
+    mode: "publish",
+    caption: "",
+    onSubmit: async (caption) => performPublish(entry, caption, contentKey)
+  });
+}
+
+async function performPublish(entry, caption, contentKey) {
+  if (state.isPublishing) {
+    return false;
+  }
+
   const payload = communityPayloadFor(entry);
-  const contentKey = memeContentKey(payload);
+  const publishPayload = Object.assign({}, payload, { caption });
   const likedInGenerator = state.likedSeeds.has(entry.seed);
 
   state.isPublishing = true;
@@ -503,7 +586,7 @@ async function publishCurrent() {
     const cached = getPublishedMeme(contentKey);
     const result = cached
       ? { id: cached.id, shortId: cached.shortId, duplicate: true, contentKey, meme: null, cached: true }
-      : await backendAdapter.publishMeme(payload);
+      : await backendAdapter.publishMeme(publishPayload);
     if (!result || !result.id) {
       throw new Error("no id");
     }
@@ -547,7 +630,7 @@ async function publishCurrent() {
           ? "Этот мем уже есть в Находках (" + code + "). Ссылка скопирована"
           : "Этот мем уже есть в Находках (" + code + ")"
       );
-      return;
+      return true;
     }
 
     if (likedInGenerator) {
@@ -559,9 +642,10 @@ async function publishCurrent() {
       saveCommunityLikes();
     }
 
-    const base = result.meme && typeof result.meme === "object" ? result.meme : payload;
+    const base = result.meme && typeof result.meme === "object" ? result.meme : publishPayload;
     const published = Object.assign({}, base, {
       id,
+      caption: typeof base.caption === "string" ? base.caption : caption,
       likes: likedInGenerator ? 1 : 0,
       comments_count: statsCount(base.comments_count)
     });
@@ -577,8 +661,10 @@ async function publishCurrent() {
       renderCommunityFeed();
     }
     showToast(copied ? "Опубликовано! Код " + code + " скопирован" : "Опубликовано! Код " + code);
+    return true;
   } catch (error) {
     showToast("Не удалось опубликовать мем");
+    return false;
   } finally {
     state.isPublishing = false;
     publishButton.disabled = false;
