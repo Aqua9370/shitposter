@@ -88,7 +88,7 @@ import {
   closeMemePreview,
   initMemePreview
 } from "./features/messages.js";
-import { closeComments, submitComment } from "./features/comments.js";
+import { closeComments, cancelReply, submitComment } from "./features/comments.js";
 import { consumeSuppressedPop } from "./ui/historyNav.js";
 import {
   openStatsDialog,
@@ -209,6 +209,7 @@ const {
   commentsList,
   commentsEmpty,
   commentsCountLabel,
+  replyCancel,
   commentForm,
   commentInput,
   commentSend
@@ -613,6 +614,7 @@ const {
 
     commentsClose.addEventListener("click", closeComments);
     commentsBackdrop.addEventListener("click", closeComments);
+    replyCancel.addEventListener("click", cancelReply);
     commentForm.addEventListener("submit", submitComment);
     commentInput.addEventListener("keydown", (event) => {
       if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {

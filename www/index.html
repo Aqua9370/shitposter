@@ -337,6 +337,10 @@
     </header>
     <div class="comments-list" id="commentsList"></div>
     <p class="comments-empty" id="commentsEmpty" hidden>Пока нет комментариев. Будьте первым.</p>
+    <div class="reply-bar" id="replyBar" hidden>
+      <span class="reply-bar-text" id="replyBarText"></span>
+      <button type="button" class="reply-bar-cancel" id="replyCancel" aria-label="Отменить ответ">✕</button>
+    </div>
     <form class="comment-form" id="commentForm">
       <textarea id="commentInput" maxlength="500" rows="1" placeholder="Написать комментарий…" aria-label="Текст комментария"></textarea>
       <button type="submit" class="dialog-button primary mini-button" id="commentSend">Отправить</button>

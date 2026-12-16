@@ -113,6 +113,9 @@ import { state } from "./state.js";
   const commentsList = document.getElementById("commentsList");
   const commentsEmpty = document.getElementById("commentsEmpty");
   const commentsCountLabel = document.getElementById("commentsCountLabel");
+  const replyBar = document.getElementById("replyBar");
+  const replyBarText = document.getElementById("replyBarText");
+  const replyCancel = document.getElementById("replyCancel");
   const commentForm = document.getElementById("commentForm");
   const commentInput = document.getElementById("commentInput");
   const commentSend = document.getElementById("commentSend");
@@ -239,6 +242,9 @@ export const dom = {
   commentsList,
   commentsEmpty,
   commentsCountLabel,
+  replyBar,
+  replyBarText,
+  replyCancel,
   commentForm,
   commentInput,
   commentSend

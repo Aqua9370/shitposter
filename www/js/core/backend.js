@@ -779,6 +779,7 @@ import { canonicalSeed } from "../engine/prng.js";
         meme_id: String(row.meme_id == null ? "" : row.meme_id),
         device_id: String(row.device_id == null ? "" : row.device_id),
         text: String(row.text == null ? "" : row.text),
+        parent_id: row?.parent_id ?? null,
         created_at: typeof row.created_at === "string" ? row.created_at : new Date().toISOString()
       };
     }
@@ -1245,7 +1246,7 @@ import { canonicalSeed } from "../engine/prng.js";
       }
       const url = remoteTableUrl("comments") +
         "?select=*&meme_id=eq." + encodeURIComponent(id) +
-        "&order=created_at.desc&limit=100";
+        "&order=created_at.desc&limit=150";
       const response = await restFetch(url);
       if (!response || !response.ok) {
         throw new Error("comments fetch failed");
@@ -1264,6 +1265,9 @@ import { canonicalSeed } from "../engine/prng.js";
         device_id: myUid,
         text: String(source.text == null ? "" : source.text).slice(0, 500)
       };
+      if (source.parent_id != null && String(source.parent_id).trim() !== "") {
+        row.parent_id = source.parent_id;
+      }
       if (!row.meme_id || !row.text.trim()) {
         throw new Error("comment required");
       }

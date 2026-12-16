@@ -63,6 +63,7 @@ export const state = {
   messagesSendBusy: false,
   commentsContext: null,
   commentsRequestId: 0,
+  replyTarget: null,
   directShareBusy: false,
   commentsBusy: false,
   unreadTimer: 0,

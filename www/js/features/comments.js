@@ -12,9 +12,72 @@ const {
   commentsList,
   commentsEmpty,
   commentsCountLabel,
+  replyBar,
+  replyBarText,
   commentInput,
   commentSend
 } = dom;
+
+const REPLY_SNIPPET_MAX = 48;
+
+function normalizeId(value) {
+  return value == null ? "" : String(value).trim();
+}
+
+function commentTime(comment) {
+  const time = Date.parse(comment && comment.created_at ? comment.created_at : "");
+  return Number.isNaN(time) ? 0 : time;
+}
+
+function sortRoots(a, b) {
+  return commentTime(b) - commentTime(a);
+}
+
+function sortReplies(a, b) {
+  return commentTime(a) - commentTime(b);
+}
+
+function replySnippet(value) {
+  const text = String(value == null ? "" : value).replace(/\s+/g, " ").trim();
+  if (text.length <= REPLY_SNIPPET_MAX) {
+    return text;
+  }
+  return text.slice(0, REPLY_SNIPPET_MAX) + "…";
+}
+
+function renderReplyBar() {
+  const target = state.replyTarget;
+  if (!replyBar || !replyBarText) {
+    return;
+  }
+  if (!target) {
+    replyBar.hidden = true;
+    replyBarText.textContent = "";
+    return;
+  }
+  replyBarText.textContent = "Ответ " + target.authorName + ": «" + replySnippet(target.text) + "»";
+  replyBar.hidden = false;
+}
+
+function cancelReply() {
+  state.replyTarget = null;
+  renderReplyBar();
+  commentInput.focus();
+}
+
+function startReply(comment) {
+  const id = normalizeId(comment && comment.id);
+  if (!id) {
+    return;
+  }
+  state.replyTarget = {
+    id,
+    authorName: resolveDisplayName(comment.device_id),
+    text: String(comment && comment.text == null ? "" : comment.text)
+  };
+  renderReplyBar();
+  commentInput.focus();
+}
 
 function openComments(meme, onCountChange) {
   const id = String(meme && meme.id ? meme.id : "");
@@ -24,8 +87,11 @@ function openComments(meme, onCountChange) {
   state.commentsContext = {
     id,
     count: statsCount(meme.comments_count),
-    onCountChange: typeof onCountChange === "function" ? onCountChange : null
+    onCountChange: typeof onCountChange === "function" ? onCountChange : null,
+    items: []
   };
+  state.replyTarget = null;
+  renderReplyBar();
   commentsCountLabel.textContent = String(state.commentsContext.count);
   commentsList.replaceChildren();
   commentsEmpty.hidden = true;
@@ -40,14 +106,23 @@ function openComments(meme, onCountChange) {
 function closeComments() {
   state.commentsRequestId += 1;
   state.commentsContext = null;
+  state.replyTarget = null;
+  renderReplyBar();
   commentsBackdrop.hidden = true;
   commentsSheet.hidden = true;
   commentInput.value = "";
 }
 
-function createCommentNode(comment) {
+function createCommentNode(comment, options) {
+  const settings = options && typeof options === "object" ? options : {};
   const item = document.createElement("div");
   item.className = "comment-item";
+  if (settings.isReply) {
+    item.classList.add("is-reply");
+  }
+  if (settings.orphanReply) {
+    item.classList.add("is-orphan-reply");
+  }
 
   const meta = document.createElement("div");
   meta.className = "comment-meta";
@@ -60,21 +135,116 @@ function createCommentNode(comment) {
   meta.appendChild(author);
   meta.appendChild(when);
 
+  const replyButton = document.createElement("button");
+  replyButton.type = "button";
+  replyButton.className = "comment-reply-button";
+  replyButton.textContent = "Ответить";
+  replyButton.addEventListener("click", () => startReply(comment));
+  meta.appendChild(replyButton);
+
+  item.appendChild(meta);
+
+  if (settings.parentAuthorName) {
+    const replyTo = document.createElement("span");
+    replyTo.className = "comment-reply-to";
+    replyTo.textContent = "→ " + settings.parentAuthorName;
+    item.appendChild(replyTo);
+  } else if (settings.orphanReply) {
+    const replyTo = document.createElement("span");
+    replyTo.className = "comment-reply-to";
+    replyTo.textContent = "→ ответ на комментарий";
+    item.appendChild(replyTo);
+  }
+
   const text = document.createElement("div");
   text.className = "comment-text";
   text.textContent = comment.text;
 
-  item.appendChild(meta);
   item.appendChild(text);
   return item;
 }
 
-function renderComments(list) {
-  commentsList.replaceChildren();
-  commentsEmpty.hidden = list.length > 0;
-  commentsEmpty.textContent = "Пока нет комментариев. Будьте первым.";
+function buildCommentEntries(list) {
+  const byId = new Map();
   list.forEach((comment) => {
-    commentsList.appendChild(createCommentNode(comment));
+    const id = normalizeId(comment && comment.id);
+    if (id) {
+      byId.set(id, comment);
+    }
+  });
+
+  function findRoot(comment) {
+    let current = comment;
+    const visited = new Set();
+    let depth = 0;
+    while (current && normalizeId(current.parent_id) && depth < 50) {
+      const parentId = normalizeId(current.parent_id);
+      if (visited.has(parentId)) {
+        return null;
+      }
+      visited.add(parentId);
+      const parent = byId.get(parentId);
+      if (!parent) {
+        return null;
+      }
+      current = parent;
+      depth += 1;
+    }
+    return current;
+  }
+
+  const rootEntries = [];
+  const repliesByRoot = new Map();
+
+  list.forEach((comment) => {
+    if (!normalizeId(comment.parent_id)) {
+      rootEntries.push({ comment, isReply: false, orphanReply: false });
+      return;
+    }
+    const root = findRoot(comment);
+    if (!root) {
+      rootEntries.push({ comment, isReply: false, orphanReply: true });
+      return;
+    }
+    const rootId = normalizeId(root.id);
+    if (!repliesByRoot.has(rootId)) {
+      repliesByRoot.set(rootId, []);
+    }
+    repliesByRoot.get(rootId).push(comment);
+  });
+
+  rootEntries.sort((a, b) => sortRoots(a.comment, b.comment));
+
+  const entries = [];
+  rootEntries.forEach((entry) => {
+    entries.push(entry);
+    if (entry.orphanReply) {
+      return;
+    }
+    const replies = repliesByRoot.get(normalizeId(entry.comment.id));
+    if (!replies) {
+      return;
+    }
+    replies.sort(sortReplies).forEach((reply) => {
+      const parent = byId.get(normalizeId(reply.parent_id));
+      entries.push({
+        comment: reply,
+        isReply: true,
+        parentAuthorName: parent ? resolveDisplayName(parent.device_id) : "",
+        orphanReply: false
+      });
+    });
+  });
+  return entries;
+}
+
+function renderComments(list) {
+  const items = Array.isArray(list) ? list : [];
+  commentsList.replaceChildren();
+  commentsEmpty.hidden = items.length > 0;
+  commentsEmpty.textContent = "Пока нет комментариев. Будьте первым.";
+  buildCommentEntries(items).forEach((entry) => {
+    commentsList.appendChild(createCommentNode(entry.comment, entry));
   });
 }
 
@@ -94,11 +264,13 @@ async function loadComments(token) {
     if (token !== state.commentsRequestId || state.commentsContext !== context) {
       return;
     }
-    renderComments(list);
+    context.items = Array.isArray(list) ? list : [];
+    renderComments(context.items);
   } catch (error) {
     if (token !== state.commentsRequestId || state.commentsContext !== context) {
       return;
     }
+    context.items = [];
     commentsList.replaceChildren();
     commentsEmpty.textContent = "Не удалось загрузить комментарии";
     commentsEmpty.hidden = false;
@@ -121,13 +293,17 @@ async function submitComment(event) {
     return;
   }
 
+  const replyTarget = state.replyTarget;
+  const parentId = replyTarget && replyTarget.id ? replyTarget.id : null;
+
   state.commentsBusy = true;
   commentSend.disabled = true;
   try {
     const created = await backendAdapter.postComment({
       meme_id: context.id,
       device_id: getDeviceId(),
-      text
+      text,
+      parent_id: parentId
     });
     context.count = statsCount(context.count) + 1;
     if (typeof context.onCountChange === "function") {
@@ -143,12 +319,13 @@ async function submitComment(event) {
     commentsCountLabel.textContent = String(context.count);
     commentInput.value = "";
     commentsEmpty.hidden = true;
-    const first = commentsList.firstElementChild;
-    if (first && first.classList.contains("comments-empty")) {
-      commentsList.replaceChildren();
-    }
-    commentsList.prepend(createCommentNode(created));
-    showToast("Комментарий добавлен");
+    state.replyTarget = null;
+    renderReplyBar();
+    const items = Array.isArray(context.items) ? context.items.slice() : [];
+    items.push(created);
+    context.items = items;
+    renderComments(items);
+    showToast(parentId ? "Ответ добавлен" : "Комментарий добавлен");
 
     if (!(await patch)) {
       showToast("Комментарий добавлен, но счётчик не синхронизирован");
@@ -164,6 +341,7 @@ async function submitComment(event) {
 export {
   openComments,
   closeComments,
+  cancelReply,
   createCommentNode,
   renderComments,
   loadComments,
