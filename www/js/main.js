@@ -34,6 +34,7 @@ import {
 import { updateHash, readHash, readMemeHash, shareUrl } from "./core/hash.js";
 import { clearIncomingOverride } from "./ui/render.js";
 import { updateTabUI, switchTab, registerTabHandlers } from "./ui/tabs.js";
+import { attachDoubleTapLike } from "./ui/doubleTapLike.js";
 import { uiActions } from "./ui/actions.js";
 import {
   setMode,
@@ -44,6 +45,7 @@ import {
   setGrammarWithNames,
   setOnlyLiked,
   toggleLike,
+  likeFromDoubleTap,
   downloadCurrent,
   shareCurrent,
   goRandom,
@@ -213,10 +215,14 @@ const {
 } = dom;
 
   function handleFeedTabShown() {
+    state.isAdjustingScroll = true;
     window.requestAnimationFrame(() => {
       if (state.cards.length > 0) {
         feed.scrollTop = state.activeIndex * feedHeight();
       }
+      window.requestAnimationFrame(() => {
+        state.isAdjustingScroll = false;
+      });
       try {
         feed.focus({ preventScroll: true });
       } catch (error) {
@@ -670,6 +676,9 @@ const {
     });
 
     feed.addEventListener("scroll", () => {
+      if (state.activeTab !== "generator" || feed.hidden || feed.clientHeight < 10) {
+        return;
+      }
       if (state.isAdjustingScroll) {
         return;
       }
@@ -686,6 +695,9 @@ const {
     }, { passive: true });
 
     feed.addEventListener("scrollend", () => {
+      if (state.activeTab !== "generator" || feed.hidden || feed.clientHeight < 10) {
+        return;
+      }
       if (state.isAdjustingScroll) {
         return;
       }
@@ -723,6 +735,26 @@ const {
       }
       stepFeed(event.deltaY > 0 ? 1 : -1);
     }, { passive: false });
+
+    attachDoubleTapLike(feed, {
+      isBlocked: (target) => {
+        if (!(target instanceof Element)) {
+          return true;
+        }
+        if (target.closest("button, a, input, textarea, select, label, .meme-badge, [contenteditable='true']")) {
+          return true;
+        }
+        return !target.closest(".canvas-shell");
+      },
+      canReact: (target) => {
+        const card = target instanceof Element ? target.closest(".card") : null;
+        const active = state.cards[state.activeIndex];
+        return Boolean(card && active && active.el === card);
+      },
+      onDoubleTap: () => {
+        likeFromDoubleTap();
+      }
+    });
 
     communityFeed.addEventListener("wheel", (event) => {
       if (Math.abs(event.deltaY) < 15) {
@@ -989,6 +1021,9 @@ const {
 
   const feedObserver = typeof IntersectionObserver === "function"
     ? new IntersectionObserver((entries) => {
+      if (state.activeTab !== "generator" || feed.hidden || feed.clientHeight < 10) {
+        return;
+      }
       if (state.isAdjustingScroll || state.isTouching) {
         return;
       }

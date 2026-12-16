@@ -17,6 +17,7 @@ import { shortSeed } from "../engine/prng.js";
 import { getMemeText, normalizeCaption, isLongTextMode } from "../engine/text.js";
 import { renderMeme } from "../ui/render.js";
 import { switchTab } from "../ui/tabs.js";
+import { attachDoubleTapLike } from "../ui/doubleTapLike.js";
 import { cancelCanvasLoads } from "./feed.js";
 import { openComments } from "./comments.js";
 import { memeFileId, saveImage, openShareDialog } from "./nativeShare.js";
@@ -270,7 +271,14 @@ function makeCommunityCard(meme) {
 
   let likeBusy = false;
 
-  likeBtn.addEventListener("click", async () => {
+  function replayLikePop() {
+    likeBtn.classList.remove("pop");
+    void likeBtn.offsetWidth;
+    likeBtn.classList.add("pop");
+    window.setTimeout(() => likeBtn.classList.remove("pop"), 360);
+  }
+
+  async function performLike() {
     if (!id || likeBusy) {
       return;
     }
@@ -288,10 +296,7 @@ function makeCommunityCard(meme) {
     data.likes = nextLikes;
     renderLikeState();
 
-    likeBtn.classList.remove("pop");
-    void likeBtn.offsetWidth;
-    likeBtn.classList.add("pop");
-    window.setTimeout(() => likeBtn.classList.remove("pop"), 360);
+    replayLikePop();
 
     try {
       await backendAdapter.updateMeme(id, { likes: nextLikes });
@@ -307,6 +312,30 @@ function makeCommunityCard(meme) {
       showToast("Не удалось синхронизировать лайк");
     } finally {
       likeBusy = false;
+    }
+  }
+
+  likeBtn.addEventListener("click", performLike);
+
+  attachDoubleTapLike(stage, {
+    isBlocked: (target) => {
+      if (!(target instanceof Element)) {
+        return true;
+      }
+      if (target.closest("button, a, input, textarea, select, label, .meme-badge, [contenteditable='true']")) {
+        return true;
+      }
+      return !target.closest(".canvas-shell");
+    },
+    onDoubleTap: () => {
+      if (!id) {
+        return;
+      }
+      if (state.communityLikedIds.has(id)) {
+        replayLikePop();
+      } else {
+        void performLike();
+      }
     }
   });
 

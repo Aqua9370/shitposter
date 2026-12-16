@@ -129,9 +129,10 @@ import { drawCaption, layoutCaption } from "./text.js";
     return hash.slice(0, 12);
   }
 
-  const PHOTO_SEEN_LIMIT = 300;
+  const PHOTO_SEEN_LIMIT = 1500;
   const PHOTO_SEED_LIMIT = 500;
-  const PHOTO_PREFIX_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+  const PHOTO_PREFIX_UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const PHOTO_PREFIX_LOWER = "abcdefghijklmnopqrstuvwxyz0123456789";
   const WIKIMEDIA_API_URL = "https://commons.wikimedia.org/w/api.php";
 
   const photoSeenUrls = new Set();
@@ -168,10 +169,10 @@ import { drawCaption, layoutCaption } from "./text.js";
 
   function photoPrefixFor(seedString, salt) {
     const randInt = createRandInt(seedString, salt);
-    const length = randInt(0, 1) === 1 ? 4 : 3;
-    let prefix = "";
-    for (let i = 0; i < length; i += 1) {
-      prefix += PHOTO_PREFIX_CHARS.charAt(randInt(0, PHOTO_PREFIX_CHARS.length - 1));
+    let prefix = PHOTO_PREFIX_UPPER.charAt(randInt(0, PHOTO_PREFIX_UPPER.length - 1));
+    const tailLength = randInt(0, 1) === 1 ? 2 : 1;
+    for (let i = 0; i < tailLength; i += 1) {
+      prefix += PHOTO_PREFIX_LOWER.charAt(randInt(0, PHOTO_PREFIX_LOWER.length - 1));
     }
     return prefix;
   }
@@ -199,7 +200,7 @@ import { drawCaption, layoutCaption } from "./text.js";
       const url = WIKIMEDIA_API_URL +
         "?action=query&generator=allimages" +
         "&gaifrom=" + encodeURIComponent(prefix) +
-        "&gailimit=12" +
+        "&gailimit=30" +
         "&prop=imageinfo" +
         "&iiprop=" + encodeURIComponent("url|mime|size") +
         "&iiurlwidth=600" +
@@ -261,7 +262,11 @@ import { drawCaption, layoutCaption } from "./text.js";
 
     const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
     const deadline = now() + timeoutMs;
-    const prefixes = [photoPrefixFor(seedString, 0x57494b31), "Aaa"];
+    const prefixes = [
+      photoPrefixFor(seedString, 0x57494b31),
+      photoPrefixFor(seedString, 0x57494b32),
+      photoPrefixFor(seedString, 0x57494b33)
+    ];
 
     for (let attempt = 0; attempt < prefixes.length; attempt += 1) {
       const left = Math.floor(deadline - now());

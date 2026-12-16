@@ -176,7 +176,6 @@ async function renderStats() {
   appendStatsRow(summary, "Уникальных в сессии", String(stats.uniqueViews));
   appendStatsRow(summary, "Лайкнуто от просмотренных", stats.likes + " (" + formatPercent(stats.likePercent) + ")");
   appendStatsRow(summary, "Скачано от просмотренных", stats.downloads + " (" + formatPercent(stats.downloadPercent) + ")");
-  appendStatsRow(summary, "Поделено от просмотренных", stats.shares + " (" + formatPercent(stats.sharePercent) + ")");
   statsContent.appendChild(summary);
 
   const current = makeStatsElement("div", "stats-block stats-current");
@@ -255,7 +254,6 @@ function renderGlobalStats() {
   const totalGenerated = globalCount(totals.total_generated);
   const totalLiked = globalCount(totals.total_liked);
   const totalDownloaded = globalCount(totals.total_downloaded);
-  const totalShared = globalCount(totals.total_shared);
   const likedPercent = totalGenerated > 0 ? formatPercent((totalLiked / totalGenerated) * 100) : formatPercent(0);
 
   const summary = makeStatsElement("div", "stats-block");
@@ -264,7 +262,6 @@ function renderGlobalStats() {
   appendStatsRow(summary, "Всего мемов (сгенерировано)", String(totalGenerated));
   appendStatsRow(summary, "Лайков (от мемов)", totalLiked + " (" + likedPercent + ")");
   appendStatsRow(summary, "Скачиваний", String(totalDownloaded));
-  appendStatsRow(summary, "Репостов", String(totalShared));
   statsWorldContent.appendChild(summary);
 
   const categories = data.categories && typeof data.categories === "object" ? data.categories : {};
@@ -308,8 +305,7 @@ function renderGlobalStats() {
       [
         ["Мемы", user.generated_count],
         ["Лайки", user.liked_count],
-        ["Скач.", user.downloaded_count],
-        ["Репосты", user.shared_count]
+        ["Скач.", user.downloaded_count]
       ].forEach((pair) => {
         const cell = makeStatsElement("span", "stats-top-count");
         cell.appendChild(makeStatsElement("strong", "", String(globalCount(pair[1]))));

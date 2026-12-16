@@ -37,6 +37,11 @@ function updateTabUI() {
 function switchTab(tab, options) {
   const next = tab === "community" ? "community" : (tab === "messages" ? "messages" : "generator");
   const changed = next !== state.activeTab;
+  if (state.activeTab === "generator" && next !== "generator") {
+    window.clearTimeout(state.settleTimer);
+    state.settleTimer = 0;
+    state.isTouching = false;
+  }
   state.activeTab = next;
   const communityOpen = next === "community";
   const messagesOpen = next === "messages";

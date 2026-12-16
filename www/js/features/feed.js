@@ -177,6 +177,10 @@ function feedHeight() {
   return feed.clientHeight || 1;
 }
 
+function feedIsInactive() {
+  return state.activeTab !== "generator" || feed.hidden || feed.clientHeight < 10;
+}
+
 function syncDom() {
   const fragment = document.createDocumentFragment();
   fragment.appendChild(topSentinel);
@@ -308,7 +312,7 @@ function addCardFront() {
 }
 
 function updateActiveFromScroll() {
-  if (state.emptyMode || state.cards.length === 0) {
+  if (feedIsInactive() || state.emptyMode || state.cards.length === 0) {
     return;
   }
   const height = feedHeight();
@@ -338,6 +342,9 @@ function lockNav(duration) {
 }
 
 function finalizeWindow() {
+  if (feedIsInactive()) {
+    return;
+  }
   window.clearTimeout(state.settleTimer);
   state.settleTimer = 0;
 
@@ -420,6 +427,9 @@ function finalizeWindow() {
 }
 
 function scheduleSettle() {
+  if (feedIsInactive()) {
+    return;
+  }
   window.clearTimeout(state.settleTimer);
   state.settleTimer = window.setTimeout(() => {
     state.settleTimer = 0;
@@ -814,6 +824,13 @@ function setOnlyLiked(value) {
   showToast(value ? "Только лайкнутые" : "Показаны все мемы");
 }
 
+function replayLikePop() {
+  likeButton.classList.remove("pop");
+  void likeButton.offsetWidth;
+  likeButton.classList.add("pop");
+  window.setTimeout(() => likeButton.classList.remove("pop"), 360);
+}
+
 function toggleLike() {
   if (state.emptyMode || state.cards.length === 0 || !state.currentSeed) {
     return;
@@ -830,16 +847,25 @@ function toggleLike() {
   backendAdapter.recordAction(wasLiked ? "unlike" : "like", state.currentSeed);
   uiActions.syncCommunityLike(state.currentSeed, !wasLiked);
 
-  likeButton.classList.remove("pop");
-  void likeButton.offsetWidth;
-  likeButton.classList.add("pop");
-  window.setTimeout(() => likeButton.classList.remove("pop"), 360);
+  replayLikePop();
 
   showToast(wasLiked ? "Убрано из лайкнутых" : "Сохранено в лайкнутые");
 
   if (state.onlyLiked && wasLiked) {
     resetFeed(state.currentSeed);
   }
+}
+
+function likeFromDoubleTap() {
+  if (state.emptyMode || state.cards.length === 0 || !state.currentSeed) {
+    return false;
+  }
+  if (state.likedSeeds.has(state.currentSeed)) {
+    replayLikePop();
+  } else {
+    toggleLike();
+  }
+  return true;
 }
 
 function downloadCurrent() {
@@ -921,6 +947,7 @@ export {
   setGrammarWithNames,
   setOnlyLiked,
   toggleLike,
+  likeFromDoubleTap,
   downloadCurrent,
   shareCurrent,
   goRandom
