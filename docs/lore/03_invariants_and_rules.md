@@ -1,82 +1,35 @@
-# Священные правила и инварианты
+# Инварианты: «Запрещено ломать»
 
-## PRNG и seed (`www/js/engine/prng.js`, `www/js/config.js`)
+## PRNG и seed
+- [ ] `xmur3` + `mulberry32` и соли неизменны; `hashSeed(seed, salt) = xmur3(String(salt >>> 0) + "|" + String(seed))()`.
+- [ ] `randInt(a,b)` включает верхнюю границу; порядок вызовов PRNG строгий.
+- [ ] Seed — только цифры, канон `BigInt(raw).toString()`; только строка/`BigInt`; **никогда** `Number`/`parseInt`/`+seed`.
 
-- Математика PRNG намеренно неизменна (`// Mathematics is intentionally unchanged`): **`xmur3(str)`** (`h = 1779033703 ^ str.length`; цикл `imul(h ^ charCodeAt(i), 3432918353)`, `h = (h << 13) | (h >>> 19)`; next: `imul(h ^ (h >>> 16), 2246822507)`, `imul(h ^ (h >>> 13), 3266489909)`, `h ^= h >>> 16`, `return h >>> 0`) и **`mulberry32(seed)`** (`value = seed >>> 0`; `value = (value + 0x6d2b79f5) >>> 0`; `t = value`; `t = Math.imul(t ^ (t >>> 15), t | 1)`; `t ^= t + Math.imul(t ^ (t >>> 7), t | 61)`; `((t ^ (t >>> 14)) >>> 0) / 4294967296`).
-- `hashSeed(seedString, salt)` = `xmur3(String(salt >>> 0) + "|" + String(seedString))()`. Сиды и соли не менять — это ломает все существующие мемы и совместимость с «Находками».
-- `createRandInt(seedString, salt)` → `randInt(a, b)`: `lo = min(a,b)`, `hi = max(a,b)`, `lo + floor(random() * (hi - lo + 1))` — **верхняя граница включительно**.
-- Seed — только десятичные цифры (`^[0-9]+$`), канонизация через `BigInt(raw).toString()`; длина до ~2000 цифр (UI `maxlength=8000`). **Запрещено приводить длинный seed к `Number`** (`Number`, `parseInt`/`parseFloat`, `+seed`) — только строка/BigInt. Все сравнения/инкременты (`prevSeedFor/nextSeedFor`, `likedOrder`, `babylonText`, `LOWER_OFFSET = 1000003n`) — через BigInt.
-- `randomFeedSeed(avoid)`: 18–24 цифры, первая 1–9, через `crypto.getRandomValues`; `makeRandomSeed`: 2×uint32 → BigInt. Параметры солей/констант не трогать.
+## Фон `standard` (`renderStandardImage`)
+- [ ] Соль `0x53544e44`, цикл `600×600`, Modulo Overflow; ровно 3 вызова `randInt` на пиксель внутри двойного цикла в порядке `r → g → b`; не выносить/кэшировать/переставлять, не менять модули/диапазоны.
 
-## Фон «Стандартный (Modulo Overflow)» (`www/js/engine/background.js:renderStandardImage`)
+## 5-карточное окно
+- [ ] Активная в позиции 2, ±2 соседа; компенсация `scrollTop` под `isAdjustingScroll`.
+- [ ] Уход с `generator`: отмена `settleTimer`, сброс `isTouching`, игнор scroll/IO/`finalizeWindow` через `feedIsInactive()` — защита от отката на −2 поста.
+- [ ] Возврат: `scrollTop = activeIndex * feedHeight` под `isAdjustingScroll` (снять флаг в RAF), затем фокус.
 
-Точная попиксельная формула, `salt = 0x53544e44`, `600×600`, `ImageData` с `alpha = 255`:
+## Текст и снимки лайков
+- [ ] `custom` = `textSource === "custom"` при `mode === "dict"` (отдельного режима нет).
+- [ ] `wordsTop/Bottom` (`babel_words_top/bottom`): `0` (авто) или `1..4`; `letters`/`tatoeba` игнорируют; `grammarWithNames` (`babel_grammar_names`) — только `grammar`, смена сбрасывает кэши/историю и перерисовывает.
+- [ ] Снимок лайка в `likeMeta`: `bgMode`, `mode`, `textSource`, `textLines`, `wordsTop/Bottom`, `grammarWithNames` (+ `captions`/`longText` для custom); снятие удаляет; `onlyLiked` рендерит по снимку (`likedRenderKey`), `likedOrder` — BigInt.
 
-```js
-const randInt = createRandInt(seedString, 0x53544e44);
-const base_r = randInt(20, 200);
-const base_g = randInt(20, 200);
-const base_b = randInt(20, 200);
-for (let y = 0; y < 600; y += 1) {
-  for (let x = 0; x < 600; x += 1) {
-    const r = (base_r + Math.floor((x * randInt(1, 5)) / 10)) % 256;
-    const g = (base_g + Math.floor((y * randInt(1, 5)) / 10)) % 256;
-    const b = (base_b + Math.floor(((x + y) * randInt(1, 3)) / 15)) % 256;
-  }
-}
-```
+## Публикация и лайки
+- [ ] `memeContentKey` (canonical seed + bg + text + top_text + bottom_text через `\u0001`) — единая формула кэша, ленты и pre-check; не менять.
+- [ ] Антидубль: `publishedMemesMap` + серверный pre-check до `POST`; дубль не открывает подпись/не создаёт строку.
+- [ ] Перенос лайка: `PATCH +1` (дубль — `existing.likes+1`), ровно `±1`, ошибка не ломает публикацию; дабл-тап никогда не снимает лайк (только анимация).
+- [ ] В `publish` автофокус запрещён (только `edit`); caption ≤140 только через `update_meme_caption`, прямой `PATCH caption` запрещён.
 
-- `randInt` вызывается **внутри цикла на каждый канал каждого пикселя**, строго в порядке `r → g → b` (3 вызова на пиксель, 1 080 000 значений на изображение). Паттерн горизонтальных/вертикальных/диагональных полос — это суть алгоритма.
-- **Запрещено** выносить `randInt` из цикла, кэшировать/переставлять вызовы, менять модули/делители/диапазоны, заменять формулу градиентами, шумом или CSS-фоном. Коммиты/рефакторинг не должны менять порядок потребления PRNG.
-- Другие фоны: `collage` — соль `0x434f4c4c`, градиент + 6–12 фигур + 1–3 эмодзи из `COLLAGE_EMOJI`; `online` сначала рисует коллаж-заглушку тем же `drawCollage`, затем асинхронно заменяет фото (см. `02_backend_and_wikimedia.md`).
+## Безопасность и сборка
+- [ ] Пользовательские строки — строго `textContent`/`createElement`/`setAttribute`; `innerHTML`/`insertAdjacentHTML`/`document.write`/`eval` запрещены (XSS).
+- [ ] Не трогать Auth/UUID (`core/auth.js`, `core/identity.js`, `getDeviceId`, `SAFE_UID_RE`), RLS/триггеры (`guard_memes_insert`, `protect_memes_update`, `guard_comments_insert`, `block_bulk_insert`) и RPC-контракты; не обходить PATCH/массовыми вставками/подменой счётчиков.
+- [ ] Не трогать `release.keystore` и `upload-artifact` в `.github/workflows/build-apk.yml`; секреты не коммитить.
 
-## 5-карточное окно ленты и жизненный цикл
-
-- Окно всегда стремится держать активную карточку в позиции индекса `2` с двумя карточками сверху и снизу (в пределах доступных seed/краёв `onlyLiked`). `resetFeed(seed)` в обычном режиме создаёт seed-ы индексов `-2..2` (`feedStartIndex = -2`, `activeIndex = 2`), для `onlyLiked` — `startIndex−2..startIndex+2` по `likedOrder`.
-- `finalizeWindow()`: активный индекс = `clamp(round(feed.scrollTop / feedHeight()), 0, cards.length-1)`; лишние карточки с хвоста (>2 от активного) удаляются; при `index > 2` карточки удаляются спереди (`feedStartIndex += 1`), при `index < 2 && canStepBack` добавляются спереди (`addCardFront`, `feedStartIndex -= 1`), scroll компенсируется на `(addedFront − removedFront) * height`; на время перестройки `scrollSnapType = "none"`, `isAdjustingScroll = true`, снятие `scrollSnapType` в первом RAF и флага во втором RAF + страховочный таймер 160 мс. `activeIndex` и `currentSeed` обновляются синхронно с DOM/hash/`saveLastSeedSoon()`.
-- `renderKeyFor(seedString)` = `seed|state.backgroundMode|state.mode|state.textSource|state.textLines|wordsTop|wordsBottom|dictVersion|(names|plain)`. Карточка не перерисовывается, если `entry.canvas.dataset.renderKey === key`. Override-ключ: `renderKeyFor(seed) + "|ov:" + override.id`; liked-ключ (`likedRenderKey`) включает поля снимка `likeMeta`, `longText` и капшены custom. Онлайн-рендер дополнительно валидирует `canvas.__onlineSeq === seq`, `dataset.pendingKey === key`, `dataset.renderKey === key`; при новой отрисовке старый таймер/загрузка отменяются `cancelOnlinePhoto`.
-- `redrawAllCards()` всегда ставит активную карточку первой в RAF-очередь (`processRenderQueue` обрабатывает по одной карточке за кадр); при `resetFeed` очередь/RAF сбрасываются, старые canvas-загрузки отменяются, `renderKey` чистятся.
-- **Переключение вкладок/скрытие генератора**: `switchTab` при уходе с `generator` очищает `settleTimer` (`clearTimeout`, `0`) и сбрасывает `isTouching = false`; `feedIsInactive()` блокирует `updateActiveFromScroll/finalizeWindow/scheduleSettle` при неактивной вкладке, `feed.hidden` или `clientHeight < 10`. При возврате на `generator` `handleFeedTabShown()` ставит `isAdjustingScroll = true`, в RAF выставляет `feed.scrollTop = activeIndex * feedHeight()`, затем в следующем RAF снимает флаг и фокусирует feed. Нельзя допускать срабатывания отложенного `finalizeWindow`/`settleTimer` после ухода с вкладки (баг отката ленты на −2 поста).
-- События ленты: `scroll` (RAF-троттлинг + `scheduleSettle`, 140 мс), `scrollend` (`releaseNavLock`, `finalizeWindow` если не касание), `touchstart/touchend/touchcancel` (`settleTimer`/`isTouching`), `wheel` (порог 15, `preventDefault`, лок 350 мс, `stepFeed`), клавиатура (`ArrowDown/PageDown/Space`, `ArrowUp/PageUp`, `event.repeat` игнор), `IntersectionObserver` на sentinel-ах с `rootMargin: "150% 0px 150% 0px"` → `scheduleSettle()` (только активная вкладка/не касание/не adjusting).
-- Свайп вкладок: 1 палец, не от края 24 px, не поверх блокирующих слоёв (`imageOverlay`, `memePreviewOverlay`, `captionOverlay`, `commentsSheet`, `dialog[open]`), не на интерактивных элементах/контролах/горизонтальных скроллерах; порог `|dx| > 64` и `|dx| > 1.7|dy|`; порядок `generator → community → messages` и обратно; правый свайп в чате messages на `<=768px` → список чатов.
-
-## Текст, режимы и снимки лайков
-
-- `TEXT_MODES = {babylon, letters, dict, grammar, tatoeba}` — это `state.mode`; `TEXT_SOURCES = {dict, grammar, tatoeba, custom}` — это `state.textSource`. Режима `custom` нет: свой файл = `textSource === "custom"` при `mode === "dict"` (импорт словаря принудительно ставит `mode="dict"`, `textSource="custom"`). Дефолты `state`: `mode="dict"`, `textSource="dict"`, `textLines="both"`, `backgroundMode="online"`, `wordsTop/Bottom=0`.
-- **`babylon`**: `BigInt(seed)`, `top = babylonText(seed)`, `bottom = babylonText(seed + LOWER_OFFSET)`; `babylonText` = base-34 (`АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ` + пробел), `value = seed + 1n`, максимум 24 символа. При заданных `wordsTop/Bottom` соответствующие строки генерируются `dictionaryWordsLine` с солями `0x1d1c7/0x2e2d8`.
-- **`letters`**: `noiseLetters` (`0x51f15e`/`0x7a3c91`), длина 8–18, возможен пробел с вероятностью 14% (не первый/последний, без двойных пробелов).
-- **`dict` / `custom`**: `dictionaryLine(seed, 0x1d1c7|0x2e2d8)` — 1–3 случайные записи из `state.dictionary` (фолбэк `DEFAULT_DICTIONARY`), trim пробелов, при длине >64 — обрезка до 63 + `…`. С `wordsTop/Bottom` — `dictionaryWordsLine(seed, salt, count)`: ровно `count` слов, до 12 попыток, лучший вариант ≤ `MAX_CAPTION_CHARS = 120`.
-- **`grammar`**: `grammarPhrasePair(seed)` — падежно-согласованные фразы (`buildGrammarIndex`, словари `n/a/adv/v/names` в `grammar_dict.json`, соли `0x6772616d`/`0x6772626d`, соль PRNG фраз `0x70616465`, запрет повтора первого слова из `grammarRecentFirst`, длина строки 14–46 символов, кэш `GRAMMAR_CACHE_LIMIT = 500`, история `GRAMMAR_RECENT_LIMIT = 64`, фолбэк — `dictionaryLine`). При `wordsTop/Bottom` — `grammarFixedPhrasePair` (структуры на точное число слов 1–4, `GRAMMAR_FIXED_STRUCTURES`, ключ кэша включает `wordsTop:wordsBottom|names`, отдельные кэш/история). `stripTrailingPeriod` убирает финальную точку.
-- **`tatoeba`**: `tatoebaPhrasePair(seed)` — два разных предложения из `state.tatoebaPhrases` (`www/tatoeba_phrases.txt`, 100k строк), соли `0x74617461/0x74617462`, индексы top/bottom не совпадают, финальная точка снимается; фолбэк — словарь. URL/путь загрузки не менять; атрибуция Tatoeba (CC-BY 2.0 FR) остаётся в UI.
-- **`wordsTop` / `wordsBottom`**: допустимые значения `0` (Авто) и `1..4` (`WORD_COUNTS`, `normalizeWordCount` всё прочее → `0`). Работают в `dict`/`custom`, `babylon` (замена соответствующей строки словарной) и `grammar` (фиксированные структуры); `letters` и `tatoeba` их игнорируют (для `tatoeba` всегда пары фраз). UI-значения хранятся в `babel_words_top`/`babel_words_bottom`, смена немедленно перерисовывает карточки.
-- **«С именами» (`state.grammarWithNames`, `babel_grammar_names`)**: только для `grammar`; включает пул `names` (мужские/женские одушевлённые с 6 падежами) в `grammarNP/grammarNameEntry`; UI-переключатель скрыт вне `grammar`. Смена значения очищает `grammarPhraseCache`, `grammarFixedPhraseCache`, `grammarRecentFirst`, `grammarFixedRecentFirst`, немедленно перерисовывает ленту. `cacheKey`/`likedRenderKey` включают признак `names|plain`.
-- **`textLines`**: `both/top/bottom`; в обычном режиме скрывает нижнюю/верхнюю строку при `renderMeme`; при `exactCaptions` (карточки находок/override/превью/liked) строка показывается, только если соответствующая строка непустая после trim.
-- **Снимок для `onlyLiked`**: при постановке лайка `toggleLike` пишет `captureLikeSnapshot(seed)` в `likedMeta`: `bgMode, mode, textSource, textLines, wordsTop, wordsBottom, grammarWithNames`; если `textSource === "custom"` дополнительно сохраняет `captions {top,bottom}` (из `getMemeText`) и `longText`. При снятии лайка снимок удаляется. В `onlyLiked` `likedRenderInfo(entry)` берёт снимок и рендерит карточку с его настройками (`snapshotCaptions`: custom-капшены или `withSnapshotTextState`, временно подменяющий `mode/wordsTop/wordsBottom/grammarWithNames` с восстановлением; `likedRenderKey` включает все поля снимка и капшены). Без снимка (legacy) — обычный рендер. `likedOrder` — seed-ы, отсортированные по длине, затем лексикографически (эквивалент числового порядка BigInt), `chooseLikedStart` выбирает ближайший `>= seed` (иначе последний), `prevSeedFor/nextSeedFor` не выходят за границы списка.
-- При смене текстовых настроек/источника/словаря/override вызываются `clearIncomingOverride()` + `redrawAllCards()` + `updateHash()`; `setWordsCount`/`setGrammarWithNames` тоже перерисовывают карточки.
-
-## Антидубль, публикация и лайки
-
-- `memeContentKey(meme)` = `[canonicalSeed(seed) || rawSeed, bg, text, top_text, bottom_text].join("\u0001")` (bg/text нормализуются к `standard`/`dict` по умолчанию). Та же формула используется для локального кэша, поиска в `state.communityMemes` и серверного pre-check; менять состав/порядок/разделитель нельзя — иначе дубли.
-- `publishedMemesMap` (`babylon.publishedMemes.v1`): `contentKey → {id, shortId}`, максимум `PUBLISHED_MEMES_LIMIT = 500` (старые вытесняются); `rememberPublishedMeme` валидирует ID `^[A-Za-z0-9]{1,16}$`. Перед публикацией `publishCurrent()` проверяет кэш и локальную ленту: при совпадении НЕ открывает окно подписи, а сразу вызывает `performPublish(entry, "", contentKey)`; иначе открывает `captionOverlay` (режим publish) и публикует после ввода подписи.
-- Серверный pre-check в `publishMeme`: `GET /memes?select=*&seed=eq.<seed>&bg_mode=eq.<bg>&text_mode=eq.<text>&top_text=eq.<top>&bottom_text=eq.<bottom>&limit=1`; при находке возвращает `{id, shortId, duplicate:true, contentKey, meme}` и запоминает в кэше. Только после отсутствия дубля — `POST` одной строкой.
-- Успешная публикация (или дубль): `history.replaceState(null, "", "#m=" + shortId)`, код `#m=<shortId>` копируется в буфер (`copyText`), показывается тост, опубликованный мем кладётся в начало `state.communityMemes` (дубли по `id` удаляются).
-- **Перенос лайка из генератора**: `likedInGenerator = state.likedSeeds.has(entry.seed)`. Для нового мема после `POST` выполняется `backendAdapter.updateMeme(id, { likes: 1 })` (`PATCH +1`), ID добавляется в `communityLikedIds`, сохраняется `babylon.communityLikes.v1`. Для дубля: если лайк в генераторе есть, а в `communityLikedIds` нет — догрузить существующий мем при необходимости и `PATCH {likes: existing.likes + 1}` (ровно `+1`, дельта внутри ограничения `protect_memes_update`), затем пометить лайкнутым. Ошибка PATCH не ломает публикацию.
-- Лайк находки (`performLike`): оптимистично меняет `communityLikedIds` + `data.likes ±1`, шлёт `updateMeme(id,{likes:nextLikes})`; при ошибке откатывает локальное состояние/счётчик и показывает тост. `likeBusy` защищает от параллельных нажатий. `syncCommunityLike(seed, liked)` синхронизирует лайк генератора с уже опубликованным мемом по `contentKey` и обновляет `communityLikedIds`/счётчик в ленте.
-- **Автофокус при публикации запрещён**: `openCaptionOverlay` вызывает `captionInput.focus()` + `setSelectionRange` только при `mode === "edit"` (через 40 мс). В режиме `publish` фокус не ставится (не поднимать мобильную клавиатуру); в `edit` допустим. `captionInput` maxlength 140, `CAPTION_MAX = 140`, счётчик `len/140`; при `publish` фон/текст не блокируются.
-- **Дабл-тап лайк**: `attachDoubleTapLike` (pointerdown/up, окно 300 мс, допуск 15 px, нативный pointerId, игнор правой кнопки мыши) вызывает `onDoubleTap` только после двух тапов в окне; блокируются `button, a, input, textarea, select, label, .meme-badge, .meme-caption-row, .community-meta, [contenteditable='true']`. В генераторе `canReact` разрешает только `.card` активной карточки; `likeFromDoubleTap()` при уже поставленном лайке только проигрывает анимацию (`replayLikePop`), **не снимает лайк**; иначе вызывает `toggleLike()` (ставит). В «Находках» `onDoubleTap` аналогично: если `communityLikedIds.has(id)` — только `replayLikePop()`, иначе `performLike()` (ставит). Сердце `spawnTapHeart` — `♥`, удаляется по `animationend` или через 900 мс.
-
-## Безопасность
-
-- **Строгий `textContent`**: любые пользовательские строки (комментарии, подписи, ники, названия контактов, seed, тексты, сообщения об ошибках) вставляются только через `textContent`/`createElement`/`setAttribute` с валидацией. `innerHTML`, `insertAdjacentHTML`, `document.write`, шаблоны с интерполяцией пользовательских данных и `eval` не использовать — это защита от XSS. Для URL/ID — валидация (`SAFE_UID_RE`, `^[A-Za-z0-9]{1,16}$`, `memeFileId`, `sanitizeFileName`, только `https://` для Wikimedia).
-- **Не трогать Auth/UUID**: логику `core/auth.js` (refresh/signup, приоритет `authSession.user_id`, сохранение сессии при сетевых/5xx/429 ошибках, сброс только при 400/401/403), `core/identity.js` (`getDeviceId`, `SAFE_UID_RE`, `normalizeUid`, `makeShortId`) и существующие UID-политики. Смена UID/формата ломает RLS-доступ, владение мемами и личные сообщения.
-- **Не трогать RLS и триггеры БД**: `guard_memes_insert`, `protect_memes_update`, `guard_comments_insert`, `block_bulk_insert`, RLS по `auth.uid()`, RPC `sync_my_stats`/`get_global_stats`/`update_meme_caption`/`toggle_comment_like` — внешний контракт. Не обходить их клиентскими `PATCH` полей метаданных/подписи (`caption`), массовыми вставками или подменой счётчиков (только дельта ±1 через разрешённые поля/RPC).
-- **Не трогать `release.keystore` и `upload-artifact` в `.github/workflows/build-apk.yml`**: шаги декода/сборки/выгрузки release APK и fallback debug APK (имена артефактов `babel-memes-release-apk`/`babel-memes-debug-apk`, пути APK) сохранять. `release.keystore`, `*.keystore`, `*.jks`, `keystore.properties`, `keystore_base64.txt`, `.env` исключены `.gitignore`; секреты не коммитить. `SUPABASE_ANON_KEY` — публичный publishable-ключ, но не путать с секретами keystore.
-
-## Правила разработки и проверки
-
-- На Windows использовать **`npm.cmd`** и **`npx.cmd`** (в PowerShell голые `npm`/`npx` могут блокироваться Execution Policy): `npm.cmd ci`, `npx.cmd cap sync android`. После любых правок `www/` — обязательно `npx.cmd cap sync android` (перед сборкой APK), даже если Gradle-часть не менялась.
-- **Запрещено тестировать через `file://`**: ES-модули, `fetch` данных (`10000-...txt`, `grammar_dict.json`, `tatoeba_phrases.txt`), IndexedDB и Supabase не работают корректно с file-протоколом. Запускать локальный HTTP-сервер из корня, например `python -m http.server 8080 --directory www`, и открывать `http://localhost:8080/`.
-- **Обязательная проверка на локальном HTTP-сервере** минимум в двух вьюпортах: **`390×844`** (мобильный, проверка ленты, свайпов, нижних шитов, чата и «Назад») и **`1440×900`** (десктоп, rail, фильтры, диалоги, messages). Проверять отсутствие ошибок в консоли, отсутствие горизонтального скролла, работу hash/`#m=`, рендер карточек, сохранение настроек.
-- Сборка без бандлера: не добавлять npm-зависимости/сборщики/CDN в `www/`; новые модули подключать относительными `import` с расширением `.js`; не создавать циклических импортов (фичи общаются с `main.js` через `uiActions`).
-- Не менять данные/формат без необходимости: `DEFAULT_DICTIONARY` и структуры `grammar_dict.json` (`n/a/adv/v/names`) должны соответствовать `buildGrammarIndex`; словари обновляются `scripts/build_dicts.py` (нужен `pymorphy3` и TSV Tatoeba, лимит `www/` < 20 MiB, `grammar_dict.json` < 900 KiB, ровно 100 000 фраз).
-- Документация/комментарии: не добавлять комментарии в код без запроса; этот lorebook — компактный источник фактов, а не маркетинг.
+## Среда и проверка
+- [ ] Windows: `npm.cmd`/`npx.cmd`; после правок `www/` — `npx.cmd cap sync android`.
+- [ ] Тест только через локальный HTTP-сервер (не `file://`) на `390×844` и `1440×900`: консоль, скролл, hash/`#m=`, рендер, настройки.
+- [ ] Без бандлера/CDN/новых зависимостей в `www/`; импорты относительные с `.js`; без циклов — фичи ↔ `main.js` через `uiActions`.

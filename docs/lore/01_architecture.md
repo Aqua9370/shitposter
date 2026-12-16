@@ -2,118 +2,58 @@
 
 ## Стек и сборка
 
-- Веб-клиент — статические файлы `www/`: `www/index.html` подключает `./css/base.css`, `./css/feed.css`, `./css/messages.css`, `./css/modals.css` и `<script type="module" src="./js/main.js">`. Нативные ES-модули, без сборщика, транспиляции и CDN.
-- `www/` целиком: 48 файлов, 7 491 107 байт (7.14 MiB). 26 JS-модулей: 353 102 байта. Данные: `www/tatoeba_phrases.txt` 6 122 031 Б (100 000 фраз), `www/grammar_dict.json` 737 332 Б, `www/10000-russian-words-cyrillic-only.txt` 166 882 Б. Иконки `www/icons/*.png` (14 шт.).
-- Canvas: `WIDTH = HEIGHT = 600`, `FONT_STACK = 'Impact, "Anton", "Arial Black", sans-serif'`, `TEXT_MAX_WIDTH = 540`.
-- Android: Capacitor 7 (`@capacitor/core`, `@capacitor/android`, `@capacitor/cli` `^7.6.11`; плагины `@capacitor/app` `^7.1.2`, `@capacitor/filesystem` `^7.1.9`, `@capacitor/share` `^7.0.4`, `@capacitor/status-bar` `^7.0.6`). `capacitor.config.json`: `appId: "com.babelmemes.app"`, `appName: "Babel Memes"`, `webDir: "www"`, `android.allowMixedContent: false`.
-- Android Gradle: `applicationId/namespace "com.babelmemes.app"`, `minSdkVersion 23`, `compileSdkVersion/targetSdkVersion 35` (`android/variables.gradle`), `versionName "0.2.0"`, `versionCode` из `-PversionCode` иначе `2`. `allowBackup=false`, `usesCleartextTraffic=false`; permissions: `INTERNET`, `WRITE_EXTERNAL_STORAGE` до SDK 32.
-- Плагины Capacitor только через `window.Capacitor?.Plugins`: `features/nativeShare.js` (`isNativePlatform()`, `nativePlugin(name)`), дублируется в `ui/captionOverlay.js`. Используются `StatusBar`, `Filesystem`, `Share`, `App`. JS-импортов `@capacitor/*` в `www/` нет.
-- Команды Windows: `npm.cmd ci`, `npx.cmd cap sync android` (скрипт `package.json`: `"sync": "cap sync android"`, `"android:debug": "cd android && gradlew assembleDebug"`). После изменений в `www/` — `npx.cmd cap sync android` (копирует `www/` в `android/app/src/main/assets/public`, каталог в `.gitignore`).
-- CI `.github/workflows/build-apk.yml`: триггеры `push` в `main` и `workflow_dispatch`; `ubuntu-latest`, Node 22, Java 21 Temurin; `npm ci`, `npx cap sync android`. При наличии секрета `RELEASE_KEYSTORE_BASE64`: base64-декод в `android/app/release.keystore`, `./gradlew assembleRelease -PversionCode=${{ github.run_number }}` с `RELEASE_KEYSTORE_PATH/PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`, `upload-artifact@v4` (`babel-memes-release-apk`, путь `android/app/build/outputs/apk/release/app-release.apk`). Без keystore: `./gradlew assembleDebug` и артефакт `babel-memes-debug-apk` (`android/app/build/outputs/apk/debug/app-debug.apk`).
+- `www/`: нативные ES-модули (относительные `import` `.js`), без сборщика/CDN; `index.html` → `css/{base,feed,messages,modals}.css` + `js/main.js`; canvas 600×600.
+- Android: Capacitor 7 (`capacitor.config.json`, `allowMixedContent:false`, `allowBackup=false`, `usesCleartextTraffic=false`); плагины только `window.Capacitor?.Plugins` (`StatusBar`, `Filesystem`, `Share`, `App`), JS-импортов `@capacitor/*` нет.
+- CI `.github/workflows/build-apk.yml`: push `main`/`workflow_dispatch`; с `RELEASE_KEYSTORE_BASE64` — release (`assembleRelease -PversionCode=${{ github.run_number }}`, `babel-memes-release-apk`), иначе debug (`babel-memes-debug-apk`).
 
-## Модули `www/js/` (26 файлов)
+## Модули `www/` (26 JS + 4 CSS)
 
-### Корень
-
-| Файл | Роль и ключевые экспорты |
+| Путь | Ответственность |
 |---|---|
-| `www/js/config.js` | Константы и чистые UI-хелперы: `WIDTH`, `HEIGHT`, `FONT_STACK`, `TEXT_MAX_WIDTH`, `LETTERS` (33 буквы), `ALPHABET` (33 буквы + пробел), `BASE = BigInt(ALPHABET.length)` (=34), `LOWER_OFFSET = 1000003n`, `MAX_CAPTION_CHARS = 120`, `MAX_DOM_CARDS = 5`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, все `STORAGE_*`, `AUTH_EXPIRY_MARGIN_SEC = 60`, `LEGACY_DICT_KEY = "babylonMemeDictionary.v1"`, `LEGACY_WIKIMEDIA_BEFORE_MS = 1797435405000`, `STATS_SYNC_INTERVAL_MS = 45000`, `GLOBAL_STATS_CACHE_MS = 90000`, `GLOBAL_STATS_REFRESH_COOLDOWN_MS = 10000`, `NICKNAME_RE`, `STATS_CATEGORY_KEYS/LABELS`, `BG_MODES`, `LEGACY_BG_MODES`, `TEXT_MODES`, `TEXT_SOURCES`, `LONG_TEXT_MODES`, `TEXT_LINES`, `WORD_COUNTS`, `BG_LABELS`, `TEXT_LABELS`, `EMOJI_LIST` (12), `MESSAGES_HISTORY_LIMIT = 100`, `GRAMMAR_RECENT_LIMIT = 64`, `GRAMMAR_CACHE_LIMIT = 500`, `DEFAULT_DICTIONARY`, `RAIL_ICONS`. Функции: `normalizeBgMode(value)`, `normalizeTextMode(value)`, `deriveTextPos(top, bottom)`, `normalizeTextPos(value, top, bottom)`, `renderEmojiItem(item)`, `setRailIcon(button, src)`. |
-| `www/js/state.js` | Экспортирует единственный мутабельный `state` — общее состояние всех модулей (auth, режимы текста/фона, словари, кэши grammar, лайки/мета, лента `cards/activeIndex/currentSeed/feedSeeds/feedStartIndex`, флаги скролла `settleTimer/isTouching/isAdjustingScroll/navLock/wheelLockUntil`, сообщения, комментарии, трекинг запросов, вкладки, community, stats). |
-| `www/js/dom.js` | Снимок DOM по ID в `dom` (topbar, вкладки, ленты, messages, фильтры, rail, диалоги, caption, comments, preview, image overlay), `topSentinel`/`bottomSentinel` (`.sentinel.sentinel-top/bottom`). Функции: `showToast(message, duration=2400)`, `copyViaTextarea(text)`, `copyText(text)` (Clipboard API с таймаутом 1200 мс, иначе textarea). |
-| `www/js/main.js` | Точка входа: `init()` при импорте, `handleBackNavigation()`. Держит `dialogStack`/`dialogElements`, `openDialog/closeDialog/closeTopDialog`, `closeTopLayer(options)`, `handleLayerBack()`, фильтры/панель слов, seed-dialog (`jumpToSeed(value)`, `handleSeedSubmit`), hashchange, resize, keyboard, scroll/touch/wheel для `feed` и `communityFeed`, double-tap на `feed`, свайпы вкладок, `backButton` Capacitor, `pagehide`, `visibilitychange`, `IntersectionObserver` (rootMargin `150% 0px 150% 0px`), инициализацию состояния/словарей/ленты; в конце назначает `uiActions.*`. |
-
-### `core/`
-
-| Файл | Роль и ключевые экспорты |
-|---|---|
-| `www/js/core/storage.js` | `safeStorage` (`get/set/remove`, `available`; память-фолбэк + probe `__babylon_probe__`), `loadLikes()`, `saveLikes()`, `loadLikeMeta()`, `saveLikeMeta()` (санитайз `sanitizeLikeSnapshot`), `loadCommunityLikes()`, `saveCommunityLikes()`, `saveLastSeed()`, `saveLastSeedSoon()` (дебаунс 350 мс), `memeContentKey(meme)` (ключ контента через `\u0001`), `publishedMemesMap`, `rememberPublishedMeme(contentKey, data)`, `getPublishedMeme(contentKey)`, лимит `PUBLISHED_MEMES_LIMIT = 500`. |
-| `www/js/core/identity.js` | `cryptoProvider()`, `generateUuidV4()`, `getDeviceId()` (UID сессии Supabase, иначе `babylon.deviceId.v1`, валидный UUID v4), `normalizeUid(value)` (trim+lowercase), `isSafeUid(value)` (`SAFE_UID_RE` UUID), `uidValidationMessage(value)`, `makeShortId()` (6 символов `[A-Za-z0-9]` через `crypto.getRandomValues`, фолбэк `Math.random`). |
-| `www/js/core/hash.js` | `hashQuery()` → `#seed=...&bg=...&text=...`; `shareUrl()`; `updateHash()` (`history.replaceState`, только generator и при наличии seed); `readHash()` (поддерживает `#<digits>`, `#seed=&bg=&text=`, legacy `LEGACY_BG_MODES` → `standard`); `readMemeHash()` (`#m=<id>`). |
-| `www/js/core/auth.js` | Anonymous Auth: `loadAuthSession()`, `authSessionValid(session)` (`expires_at - 60 > now`), `authPayloadToSession(payload, fallbackRefreshToken)`, `syncMyUidDisplay()`, `applyAuthSession(session)`, `authRequest(path, body)`, `requestAuthSession(force)`, `ensureAuthSession(force)` (дедуп через `state.authInFlight`). Сессия в `babel_supa_session`. |
-| `www/js/core/backend.js` | `backendAdapter` (единый адаптер локальной статистики, Supabase REST/RPC, публикаций, community, direct shares, комментариев, статы) и `statsCount(value)`. Внутри `emptyStats/normalizeStats`, `remoteTableUrl/remoteRpcUrl/restHeaders/restFetch`, `syncStatsRequest/flushStats/getGlobalStats/saveStatsNickname/startStatsSyncTimer`, `cloneMeme/cloneDirectShare/cloneComment`, `publishMeme/fetchCommunityMemes/getMemeByShortId/updateMeme/updateMemeCaption`, `postDirectShare/fetchDirectShares/fetchSentShares/fetchConversation/fetchUnreadCount/markDirectShareRead/markConversationRead/updateDirectShareReaction`, `fetchComments/postComment/toggleCommentLike`. |
-
-### `engine/`
-
-| Файл | Роль и ключевые экспорты |
-|---|---|
-| `www/js/engine/prng.js` | `xmur3(str)` (seed→hash), `hashSeed(seedString, salt)`, `mulberry32(seed)`, `createRandInt(seedString, salt)` → `randInt(a,b)` включительно, `canonicalSeed(value)` (только цифры → канонический BigInt-стринг), `makeRandomSeed()` (2×uint32 → BigInt), `randomFeedSeed(avoid)` (18–24 цифры через `crypto.getRandomValues`, первая 1–9; фолбэк), `shortSeed(seed)` (`start 11 + … + end 11` при длине >26). |
-| `www/js/engine/background.js` | Фоны: `renderStandardImage(ctx, seedString)` (Modulo Overflow), `COLLAGE_EMOJI`, `collageColor(randInt)`, `drawCollage(ctx, seedString)`, `drawPhotoCover(ctx, image)`, `loadOnlineImage(url, timeoutMs)`, `cancelOnlinePhoto(canvas)`, `startOnlinePhoto(canvas, seedString, key, captions, seq, visibility, options)` (4000 мс дедлайн, Wikimedia/Picsum, кэши `photoBySeed`/`photoSeenUrls`, `PHOTO_SEEN_LIMIT = 1500`, `PHOTO_SEED_LIMIT = 500`, `LEGACY_WIKIMEDIA_BEFORE_MS`-совместимость, `skipSeenDedup`), `drawBackground(ctx, seedString, bgOverride)`. |
-| `www/js/engine/text.js` | `upperText`, `babylonText(seedValue)`, `noiseLetters(seedString, salt)`, `dictionaryLine(seedString, salt)`, `normalizeWordCount(value)`, `dictionaryWordsLine(seedString, salt, count)`, `isLongTextMode(value)`, `buildGrammarIndex(data)`, `grammarPhrasePair(seedString)`, `grammarFixedPhrasePair(seedString)`, `tatoebaPhrasePair(seedString)`, `getMemeText(seedString)`, `fontString(size)`, `ellipsizeLine`, `wrapWords`, `normalizeCaption(text)` (верхний регистр, trim, снять точку, cap 120, пусто→`ПРОБЕЛ`), `layoutCaption(ctx, text, options)` (обычный/`longText`: 42→24 или 48→26 px, переносы), `drawCaption(ctx, layout, anchor)` (белый текст, чёрная обводка 6 px, центр по X). Внутри — падежные структуры/согласование и кэши grammar. |
-| `www/js/engine/dictionary.js` | IndexedDB `babylonMemeDb` v1, store `kv`, ключ `dictionary` (`{lines, encoding}`); `setOnDictionaryUpdated(callback)`, `loadTatoebaPhrases()` (`./tatoeba_phrases.txt`), `loadGrammarDictionary()` (`./grammar_dict.json`), `ensureSourceData(source)`, `updateDictInfo()`, `loadBundledDictionary()` (`./10000-russian-words-cyrillic-only.txt`, UTF-8/Windows-1251), `activateBundledDictionary()`, `activateCustomDictionary()`, `restoreDictionary()`, `importDictionary(file)` (лимит 25 МБ, строки 1–30 символов, чанки по 50k), `resetDictionary()`. |
-
-### `ui/`
-
-| Файл | Роль и ключевые экспорты |
-|---|---|
-| `www/js/ui/render.js` | `renderKeyFor(seedString)`, `renderMeme(canvas, seedString, options)` (`opts.bgMode/captions/exactCaptions/longText/key/legacyWikimedia/skipSeenDedup`), `clearIncomingOverride()`. |
-| `www/js/ui/tabs.js` | `updateTabUI()`, `switchTab(tab, options)` (`generator`/`community`/`messages`, `skipLoad`), `registerTabHandlers(handlers)` (`onFeed/onCommunity/onMessages`). При уходе с generator очищает `settleTimer` и `isTouching`. |
-| `www/js/ui/historyNav.js` | `pushHistoryLayer(type)` (`history.pushState({babelLayer})`), `popHistoryLayer()` (`history.back()` + `suppressPopUntil = now + 700`), `consumeSuppressedPop()`. |
-| `www/js/ui/doubleTapLike.js` | `attachDoubleTapLike(container, options)` (`isBlocked`, `canReact`, `onDoubleTap`; pointer events, окно 300 мс, допуск 15 px, сердце `spawnTapHeart` удаляется по `animationend` или 900 мс), `spawnTapHeart(x, y)`. |
-| `www/js/ui/captionOverlay.js` | `openCaptionOverlay(options)` (`mode: "publish"|"edit"`, `caption`, `context`, `onSubmit`), `closeCaptionOverlay(options)`, `isCaptionOverlayOpen()`, `normalizeCaptionValue(value)` (trim + slice 140). `CAPTION_MAX = 140`; history layer `"caption"` на вебе; фокус только в `edit`; `initCaptionOverlay()` выполняется при импорте. |
-| `www/js/ui/actions.js` | `uiActions` — late-bound точки интеграции без циклических импортов: `closeFilters()`, `openDialog()`, `closeDialog()`, `refreshInboxBadge()`, `syncCommunityLike()`; заполняются из `main.js`. |
-
-### `features/`
-
-| Файл | Роль и ключевые экспорты |
-|---|---|
-| `www/js/features/feed.js` | Генератор: `makeCard(seedString)`, `paintEntry(entry)`, `entryRenderInfo(entry)`, `enqueueRender(entry)`, `processRenderQueue()`, `redrawAllCards()`, `cancelCanvasLoads(root)`, `syncDom()`, `feedHeight()`, `getLikedOrder()`, `prevSeedFor/nextSeedFor`, `addCardBefore/addCardAfter/addCardBack/addCardFront`, `updateActiveFromScroll()`, `finalizeWindow()`, `scheduleSettle()`, `stepFeed(direction)`, `setEmptyMode(value)`, `resetFeed(seedValue)`, `statsCategoryKey()`, `recordActiveView()`, `updateCurrentUI()`, `updateModeUI/updateGrammarNamesUI/updateTextSourceUI/updateLinesUI/updateWordsUI/updateLikedFilterUI`, `setMode(nextMode)`, `applyTextSource(source)`, `setBackground(nextMode)`, `setTextLines(nextLines)`, `setWordsCount(side, value)`, `setGrammarWithNames(value)`, `setOnlyLiked(value)`, `toggleLike()`, `likeFromDoubleTap()`, `downloadCurrent()`, `shareCurrent()`, `goRandom()`, `releaseNavLock()`. |
-| `www/js/features/community.js` | «Находки»: `setCommunitySort(value)`, `setCommunityPeriod(value)`, `loadCommunityMemes(force)` (30 шт., `fetchCommunityMemes(30,0,{sort,period})`), `updateCommunityFilterUI()`, `applyCommunityFilters()`, `renderCommunityFeed()`, `makeCommunityCard(meme)` (rail, правка подписи `caption` для OP, double-tap, legacy Wikimedia, `skipSeenDedup: true`, `key = "cm:<id>|..."`), `stepCommunity(direction)`, `showCommunityMemeById(id, updateLocation)`, `publishCurrent()`, `syncCommunityLike(seed, liked)`. Внутри `performPublish`, `communityPayloadFor`, `publishedMemeIdForSeed`. |
-| `www/js/features/comments.js` | Шит комментариев: `openComments(meme, onCountChange)`, `closeComments()`, `cancelReply()`, `createCommentNode(comment, options)`, `renderComments(list)`, `loadComments(token)`, `submitComment(event)`. Дерево ответов по `parent_id` (`buildCommentEntries`: корни по убыванию времени, ответы по возрастанию, сироты помечаются), лайк комментария через `backendAdapter.toggleCommentLike`, ответ — `parent_id` в `postComment`, обновление `comments_count` через `PATCH`. |
-| `www/js/features/contacts.js` | Локальные контакты: `defaultContactName(uid)`, `loadContacts()`, `saveContacts()`, `getContact(uid)`, `upsertContact(uid, name)`, `removeContact(uid)`, `resolveDisplayName(uid)` (`Гость`, `Вы`, имя контакта, `User #xxxxxx`), `formatWhen(value)`, `contactInitial(uid)`, `renderDirectTargets(preferred)`. Лимит 200 контактов, ключ `babel_contacts`. |
-| `www/js/features/messages.js` | Страница «Сообщения»: `setUnreadBadge(count)`, `refreshInboxBadge()`, `startUnreadPolling()` (опрос 30 с, только при видимой вкладке), `loadMessagesOverview(force)`, `openMessagesPage()`, `showMessagesList(options)`, `loadMessagesThread(peerUid)`, `selectMessagesPeer(uid)`, `renderMessagesContacts()`, `updateMessagesChatHeader()`, `renderMessagesThread()`, `renderMessagesReactionPicker(share)`, `createMessageNode(share)`, `renderMessagesEmojiQuick()`, `sendEmojiMessage(char)`, `sendCurrentMemeFromMessages()`, `sendEmojiReply(share, char)`, `setMessagesReaction(share, char)`, `toggleMessagesReactionPicker(share)`, `openMemeFromMessage(share)`, `openMemePreview(share)`, `closeMemePreview(options)`, `togglePreviewLike()`, `downloadPreviewMeme()`, `sharePreviewMeme()`, `initMemePreview()`, `addMessagesContact(uid)`, `renameMessagesContact(peer)`, `deleteMessagesContact(peer)`, `submitMessagesContact(event)`, `copyMyUidValue()`, `shareMyUidValue()`. История чата: `MESSAGES_HISTORY_LIMIT = 100`; history layer `"messagesChat"` на мобильном веб-лейауте (`max-width: 768px`). |
-| `www/js/features/stats.js` | Диалог статистики: `renderStats()`, `renderStatsProfile()`, `setStatsTab(tab)` (`mine`/`world`), `loadGlobalStats(force, manual)`, `renderGlobalStats()`, `openStatsDialog()`, `handleSaveNickname()`, `resetStatistics()`, `clearNicknameError()`. Локальный блок показывает просмотры/уникальные в сессии/лайки/скачивания и доли фонов/текста (share не выводится); мировой — `totals`, `categories`, `top_users` (до 15), `me.nickname`; кулдаун ручного обновления 10 с, кэш 90 с. |
-| `www/js/features/nativeShare.js` | Натив и шаринг: `isNativePlatform()`, `nativePlugin(name)`, `setupStatusBar()` (`StatusBar`: overlay=false, `#121212`, `DARK`), `showImageOverlay(url)`, `saveImageNative(canvas, filename)` (Filesystem `DOCUMENTS/BabelMemes`, фолбэк `CACHE` + Share), `sanitizeFileName(filename)`, `memeFileId(id)`, `saveImage(canvas, filename)` (веб: Blob/download, фолбэк overlay), `cardVariantHash(entry)` (xmur3 `"meme-file|"`), `memeDownloadName(entry)` (`babylon-meme-<seed>-<hash8>.png`), `shareLink(url, seedCode, seedValue)` (Share plugin → `navigator.share` → копия), `openShareDialog(context)`, `copyShareSeedCode()`, `copyShareUrl()`, `sendDirectShare()`. |
+| `js/config.js` | Константы, режимы, Supabase, storage |
+| `js/state.js` | Общий мутабельный `state` |
+| `js/dom.js` | DOM-кэш, тосты, копирование |
+| `js/main.js` | `init`, `uiActions`, ввод, диалоги, `backButton`, hash, IO |
+| `js/core/storage.js` | `safeStorage`, лайки/`likeMeta`, антидубль |
+| `js/core/identity.js` | UUID/UID, `getDeviceId`, `makeShortId` |
+| `js/core/hash.js` | `#seed=&bg=&text=`, `#m=<id>` |
+| `js/core/auth.js` | Anonymous Auth, `babel_supa_session` |
+| `js/core/backend.js` | `backendAdapter`: REST/RPC, статистика, публикации, community, ЛС, комменты |
+| `js/engine/prng.js` | `xmur3`/`mulberry32`, seed |
+| `js/engine/background.js` | `standard`/`collage`/`online` |
+| `js/engine/text.js` | Текст/пары, caption draw |
+| `js/engine/dictionary.js` | Словари, IndexedDB, импорт |
+| `js/ui/render.js` | `renderKeyFor`, `renderMeme` |
+| `js/ui/tabs.js` | `switchTab` (3 вкладки) |
+| `js/ui/historyNav.js` | Веб-слои «Назад» |
+| `js/ui/doubleTapLike.js` | Двойной тап-лайк |
+| `js/ui/captionOverlay.js` | Шит подписи (publish/edit, 140) |
+| `js/ui/actions.js` | `uiActions` (late-bound) |
+| `js/features/feed.js` | Генератор: окно, RAF, лайки/`onlyLiked`, download/share |
+| `js/features/community.js` | «Находки», публикация, фильтры |
+| `js/features/comments.js` | Комменты/ответы, лайки |
+| `js/features/contacts.js` | Контакты (`babel_contacts`) |
+| `js/features/messages.js` | «Сообщения» (`direct_shares`), превью |
+| `js/features/stats.js` | Статистика, ник |
+| `js/features/nativeShare.js` | StatusBar, сохранение/шаринг |
+| `css/base.css` | Тема, лейаут |
+| `css/feed.css` | Лента, canvas, rail |
+| `css/messages.css` | Сообщения |
+| `css/modals.css` | Диалоги, шиты |
 
 ## Поток данных
 
-1. `index.html` → `main.js`: `init()` читает `safeStorage`, hash (`readMemeHash()`, `readHash()`), восстанавливает лайки/мету/контакты/режимы, регистрирует `registerTabHandlers`, вызывает `bindEvents()`, `setupStatusBar()`, `ensureAuthSession()`, загружает словарь/источник, `resetFeed(initialSeed)`, подключает sentinel-обсерверы, запускает `startStatsSyncTimer()`, `startUnreadPolling()`.
-2. `state` — единственный объект состояния; `dom` — кэш ссылок на элементы. `uiActions` разрывает циклы: фичи вызывают `uiActions.closeFilters/openDialog/closeDialog/refreshInboxBadge/syncCommunityLike`, реализованные в `main.js`.
-3. Рендер карточки: `makeCard(seed)` → `entry {seed, el, canvas, viewToken, override}` → `enqueueRender(entry)` (RAF-очередь `renderQueue`, один элемент за кадр) → `paintEntry(entry)`:
-   - `entry.override` → ключ `renderKeyFor(seed) + "|ov:" + override.id`;
-   - `state.onlyLiked` + снимок в `likedMeta` → `likedRenderKey(seed, info)`;
-   - иначе `renderKeyFor(seed) = seed|backgroundMode|mode|textSource|textLines|wordsTop|wordsBottom|dictVersion|names|plain`.
-   `renderMeme` рисует фон (`drawBackground`) и подписи (`drawCaption`), затем для `online` запускает `cancelOnlinePhoto` → `startOnlinePhoto` с проверкой `canvas.__onlineSeq`, `dataset.pendingKey === key` и `dataset.renderKey === key`; успешный результат рисует фото и подписи поверх. При совпадении `canvas.dataset.renderKey` карточка не перерисовывается. `redrawAllCards()` сначала ставит в очередь активную карточку. `resetFeed` и `clearIncomingOverride` сбрасывают override-подписи.
-4. 5-карточное окно Генератора: в обычном режиме `resetFeed(seed)` создаёт окно индексов `-2..2` (`feedStartIndex = -2`, `feedSeeds` Map, активный индекс `2`), `ensureFeedSeed(index)` берёт `randomFeedSeed(prev)` без совпадения с соседом (до 8 попыток). В `onlyLiked` окно строится вокруг стартового seed в `likedOrder` (`startIndex−2..startIndex+2`, границы обрезаются). Дом: `topSentinel + cards + bottomSentinel` через `syncDom()`/`replaceChildren`; CSS-снап `y mandatory`/`scroll-snap-stop: always`. `finalizeWindow()` удаляет хвост дальше 2 от активного, при необходимости сдвигает окно так, чтобы активный был с индексом 2: снимает хвост/добавляет спереди (`feedStartIndex++`), компенсирует `feed.scrollTop += (addedFront − removedFront) * height`, временно ставит `scrollSnapType = "none"` и держит `isAdjustingScroll` до двух RAF + страховочный таймер 160 мс. `updateActiveFromScroll()` обновляет `activeIndex/currentSeed/UI/hash` по `round(scrollTop / height)`.
-5. Скролл и ввод:
-   - `feed.scroll` (passive): игнор при неактивной вкладке/скрытом feed, `isAdjustingScroll`; троттлинг RAF (`scrollFrame`) → `updateActiveFromScroll()` + `scheduleSettle()` (140 мс).
-   - `scrollend`: `releaseNavLock()`, `finalizeWindow()` если не `isTouching`.
-   - touch: `touchstart` → `isTouching=true`, отмена `settleTimer`; `touchend/touchcancel` → `scheduleSettle()`.
-   - wheel: порог `|deltaY| < 15` игнор; `preventDefault`; лок 350 мс (`wheelLockUntil`); `stepFeed(±1)` (с `navLock` 350 мс, при необходимости `addCardFront/Back`, `scrollTo` без анимации). `communityFeed` имеет отдельный `communityWheelLockUntil` и `stepCommunity`.
-   - клавиатура: ArrowDown/PageDown/Space и ArrowUp/PageUp → `stepFeed`/`stepCommunity`; повтор (`event.repeat`) игнор; Escape закрывает верхние слои/фильтры/возвращает список сообщений.
-   - свайп вкладок: `app` touchstart (1 палец, не у края 24 px, не `hasBlockingLayer()`, не `isBlockedSwipeTarget`: `input/textarea/select/button/a/[contenteditable]`, `.toolbar/.tab-switch/.action-rail/.canvas-tools/.segmented`, горизонтальные скроллеры). На touchend: `|dx| > 64` и `|dx| > 1.7*|dy|`; порядок `["generator","community","messages"]`; в чате сообщений на `<=768px` правый свайп → `showMessagesList()`.
-   - `handleFeedTabShown()` при входе на generator ставит `isAdjustingScroll = true`, в RAF выставляет `feed.scrollTop = activeIndex * feedHeight()`, фокусирует feed, затем снимает флаг; `switchTab` при уходе с generator очищает `settleTimer` и `isTouching`.
-6. Стек кнопки «Назад»:
-   - `historyNav.js`: `pushHistoryLayer(type)` для слоёв (`caption`, `messagesChat`, `memePreview` на вебе), `popHistoryLayer()` вызывает `history.back()` и глушит следующий `popstate` 700 мс (`consumeSuppressedPop()`).
-   - `window.popstate`: если не подавлен → `handleLayerBack()` → `closeTopLayer({fromHistory:true})`; затем если `messages` + открытый чат → `showMessagesList({fromHistory:true})`.
-   - `main.js closeTopLayer(options)`: приоритет: `imageOverlay` → `memePreviewOverlay` → `captionOverlay` → `commentsSheet` → верхний открытый `<dialog>` (`dialogStack` обратный порядок, затем `dialogElements = [seed, share, stats, dict]`) → панель `words-open` → фильтры `filters-open`.
-   - `handleBackNavigation()` (кнопка Capacitor `backButton`): тот же `closeTopLayer()`, затем `messages` (чат→список, список→generator), `community`→`generator`; на `generator` двойное нажатие в окне 2 с: сначала тост «Нажмите ещё раз, чтобы выйти», при повторе `App.exitApp()` или `App.minimizeApp()` (если натив), иначе `true`; `exitArmedUntil` сбрасывается.
-7. Вкладки: `switchTab(tab, options)` нормализует имя (`generator` по умолчанию), переключает классы `is-community/is-messages`, `hidden` у `feed/communityFeed/messagesPage/communityFilters`, `uiActions.closeFilters()`, вызывает `onCommunity` (если не `skipLoad`), `onMessages`, или для generator `updateHash()` + `onFeed` (если вкладка изменилась). `onFeed` — `handleFeedTabShown`, `onCommunity` — `loadCommunityMemes(true)`, `onMessages` — `openMessagesPage`.
-8. Hash: `readHash` поддерживает `#seed=...&bg=...&text=...` и `#m=<id>`; `hashchange` открывает мем (`showCommunityMemeById(id, false)`), меняет режимы и/или `resetFeed(seed)`; `updateHash` пишет hash только на generator.
+1. **Инициализация**: `init()`: storage/hash/state → слушатели, `setupStatusBar`, `ensureAuthSession`, словари, `resetFeed`, IO sentinels, stats/unread таймеры.
+2. **Связи**: `state`/`dom`; `uiActions` разрывает циклы (фичи → `main.js`: `closeFilters/openDialog/closeDialog/refreshInboxBadge/syncCommunityLike`).
+3. **Рендер**: `makeCard` → `enqueueRender` (RAF, 1/кадр) → `paintEntry`; ключ override `renderKeyFor(seed)+"|ov:"+id`, `onlyLiked` — `likedRenderKey`, иначе `renderKeyFor = seed|backgroundMode|mode|textSource|textLines|wordsTop|wordsBottom|dictVersion|names|plain`; совпал `dataset.renderKey` → skip. `renderMeme`: фон/подписи; `online` — `cancelOnlinePhoto`→`startOnlinePhoto` (`__onlineSeq`/`pendingKey`/`renderKey`); `redrawAllCards` первой ставит активную.
+4. **Окно**: активная в позиции 2, ±2 соседа (`onlyLiked` — вокруг старта в `likedOrder`); `finalizeWindow` компенсирует `scrollTop` под `isAdjustingScroll`. Уход с `generator`: отмена `settleTimer`/`isTouching`, блок `feedIsInactive()`; возврат `handleFeedTabShown`: `scrollTop` под `isAdjustingScroll`.
+5. **Ввод/вкладки**: scroll/wheel/клавиатура/touch, свайпы `generator ↔ community ↔ messages` (чат ≤768px), Escape; `switchTab` — классы/`hidden`, `closeFilters`, `onFeed`/`onCommunity`/`onMessages`, hash только на generator.
+6. **«Назад»**: веб-слои `caption`/`messagesChat`/`memePreview`; `popstate` → `closeTopLayer`: `imageOverlay → memePreviewOverlay → captionOverlay → commentsSheet → dialog[open] → words → filters`; `backButton` — тот же порядок → messages (чат→список→generator) → community→generator; на generator двойное нажатие (тост → `App.exitApp()`/`minimizeApp()`).
 
 ## Локальное хранение
 
-`core/storage.js` — `safeStorage` поверх `localStorage` с memory-фолбэком (если запись/чтение бросает, `available=false`; значения дублируются в `Map`).
+`safeStorage` — `localStorage` + memory-фолбэк (`available=false` при ошибке).
 
-| Ключ | Значение / назначение |
-|---|---|
-| `babylon.likes.v1` | JSON-массив канонических seed лайкнутых мемов (`Set`). |
-| `babylon.likeMeta.v1` | JSON-объект `seed → snapshot`: `bgMode`, `mode`, `textSource`, `textLines`, `wordsTop`, `wordsBottom`, `grammarWithNames`; для `textSource === "custom"` дополнительно `captions {top,bottom}` и `longText`. Используется для рендера в `onlyLiked`. |
-| `babylon.textMode.v1` | Режим текста (`babylon/letters/dict/grammar/tatoeba`). |
-| `babylon.textSource.v1` | Источник (`dict/grammar/tatoeba/custom`). |
-| `babylon.textLines.v1` | `both/top/bottom`. |
-| `babylon.bgMode.v1` | `standard/online/collage`; legacy-значения при чтении нормализуются в `standard`. |
-| `babylon.lastSeed.v1` | Последний canonical seed (сохраняется при `pagehide` и дебаунсом 350 мс). |
-| `babylon.stats.v1` | Локальная статистика (`totalViews/Likes/Downloads/Shares`, `bgViews`, `textViews`, `memes` до 500, `order`). |
-| `babylon.deviceId.v1` | UUID v4 устройства (до появления auth-сессии); `getDeviceId()` предпочитает `authSession.user_id`. |
-| `babylon.community.v1` | Мок-лента находок (до 500) для offline-ветки `remoteEnabled() === false`. |
-| `babylon.communityLikes.v1` | JSON-массив ID лайкнутых находок (`communityLikedIds`). |
-| `babel_contacts` | JSON-массив `{uid, name}` (до 200) локальных контактов. |
-| `babel_supa_session` | JSON сессии Supabase: `access_token`, `refresh_token`, `user_id`, `expires_at`. (В `config.js` именно `babel_supa_session`, не `babylon.*`.) |
-| `babylon.statsPending.v1` | Несинхронизированная дельта статы `{gen, like, dl, share, cats}` (каждый счётчик cap 1 000 000). |
-| `babylon.nickname.v1` | `{uid, nickname}` кэш ника для текущего UID. |
-| `babylon.publishedMemes.v1` | `memeContentKey → {id, shortId}`, до 500 записей (антидубль/перенос лайка). |
-| `babel_words_top`, `babel_words_bottom` | Число слов сверху/снизу (`0` авто, `1..4`). |
-| `babel_grammar_names` | `"1"`/`"0"` — переключатель «С именами» для grammar. |
-| `babylonMemeDictionary.v1` | Legacy-ключ словаря; удаляется при старте, импорте и сбросе, не читается. |
-
-IndexedDB пользовательского словаря: `openDb()` → `indexedDB.open("babylonMemeDb", 1)`, store `"kv"`; `idbGet/idbSet/idbDelete("dictionary")`; значение `{lines: string[], encoding: "UTF-8"|"Windows-1251"}`. При импорте/сбросе словаря синхронизируется `babylon.textSource.v1`/`babylon.textMode.v1`; `restoreDictionary()` не перетирает уже тронутый словарь (`state.dictionaryTouched`).
+- `babylon.likes.v1` — canonical seed; `babylon.likeMeta.v1` — `seed → snapshot` для `onlyLiked` (+`captions`/`longText` custom); `babel_supa_session` — сессия; `babylon.deviceId.v1` — UUID v4 (fallback).
+- `babylon.publishedMemes.v1` — `memeContentKey → {id, shortId}` (≤500); `babylon.statsPending.v1` — дельты `{gen,like,dl,share,cats}`; `babel_contacts` — `{uid, name}` (≤200).
+- IndexedDB `babylonMemeDb` v1: store `kv`, ключ `dictionary` = `{lines, encoding}`.
