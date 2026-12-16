@@ -781,6 +781,8 @@ import { canonicalSeed } from "../engine/prng.js";
         device_id: String(row.device_id == null ? "" : row.device_id),
         text: String(row.text == null ? "" : row.text),
         parent_id: row?.parent_id ?? null,
+        likes_count: Number(row?.likes_count) || 0,
+        likedByMe: Boolean(row?.likedByMe),
         created_at: typeof row.created_at === "string" ? row.created_at : new Date().toISOString()
       };
     }
@@ -1286,7 +1288,62 @@ import { canonicalSeed } from "../engine/prng.js";
         throw new Error("comments fetch failed");
       }
       const payload = await response.json().catch(() => null);
-      return Array.isArray(payload) ? payload.map(cloneComment).filter(Boolean) : [];
+      const items = Array.isArray(payload) ? payload.map(cloneComment).filter(Boolean) : [];
+      const myUid = currentAuthUid();
+      if (items.length > 0 && myUid) {
+        try {
+          const ids = items.map((item) => item.id).filter(Boolean);
+          if (ids.length > 0) {
+            const likesUrl = remoteTableUrl("comment_likes") +
+              "?select=comment_id" +
+              "&device_id=eq." + encodeURIComponent(myUid) +
+              "&comment_id=in.(" + ids.map((id) => encodeURIComponent(id)).join(",") + ")";
+            const likesResponse = await restFetch(likesUrl);
+            if (likesResponse && likesResponse.ok) {
+              const rows = await likesResponse.json().catch(() => null);
+              if (Array.isArray(rows)) {
+                const likedIds = new Set(rows.map((row) => String(row && row.comment_id != null ? row.comment_id : "")).filter(Boolean));
+                items.forEach((item) => {
+                  if (likedIds.has(item.id)) {
+                    item.likedByMe = true;
+                  }
+                });
+              }
+            }
+          }
+        } catch (error) {
+        }
+      }
+      return items;
+    }
+
+    async function toggleCommentLike(commentId) {
+      const id = String(commentId == null ? "" : commentId).trim();
+      if (!id) {
+        return null;
+      }
+      if (!remoteEnabled()) {
+        throw new Error("comment likes require network");
+      }
+      await ensureAuthSession().catch(() => {
+      });
+      const response = await restFetch(remoteRpcUrl("toggle_comment_like"), {
+        method: "POST",
+        headers: restHeaders({ "Prefer": "return=representation" }),
+        body: JSON.stringify({ p_comment_id: id })
+      });
+      if (!response || !response.ok) {
+        throw new Error("comment like failed");
+      }
+      const payload = await response.json().catch(() => null);
+      const row = Array.isArray(payload) ? payload[0] : payload;
+      if (!row || typeof row !== "object") {
+        throw new Error("comment like empty");
+      }
+      return {
+        liked: Boolean(row.liked),
+        likes_count: statsCount(row.likes_count)
+      };
     }
 
     async function postComment(payload) {
@@ -1352,6 +1409,7 @@ import { canonicalSeed } from "../engine/prng.js";
       updateDirectShareReaction,
       fetchComments,
       postComment,
+      toggleCommentLike,
       flushStats,
       saveStatsNickname,
       getGlobalStats,

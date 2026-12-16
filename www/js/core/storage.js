@@ -1,11 +1,15 @@
 // Persistence helpers built on a safe localStorage wrapper.
 import {
   STORAGE_LIKES,
+  STORAGE_LIKE_META,
   STORAGE_COMMUNITY_LIKES,
   STORAGE_LAST_SEED,
   STORAGE_PUBLISHED_MEMES,
   BG_MODES,
-  TEXT_MODES
+  TEXT_MODES,
+  TEXT_SOURCES,
+  TEXT_LINES,
+  WORD_COUNTS
 } from "../config.js";
 import { state } from "../state.js";
 import { canonicalSeed } from "../engine/prng.js";
@@ -86,6 +90,68 @@ import { canonicalSeed } from "../engine/prng.js";
 
   function saveLikes() {
     safeStorage.set(STORAGE_LIKES, JSON.stringify(Array.from(state.likedSeeds)));
+  }
+
+  function sanitizeLikeSnapshot(raw) {
+    if (!raw || typeof raw !== "object") {
+      return null;
+    }
+    const wordsTop = Number(raw.wordsTop);
+    const wordsBottom = Number(raw.wordsBottom);
+    const snapshot = {
+      bgMode: BG_MODES.has(raw.bgMode) ? raw.bgMode : "standard",
+      mode: TEXT_MODES.has(raw.mode) ? raw.mode : "dict",
+      textSource: TEXT_SOURCES.has(raw.textSource) ? raw.textSource : "dict",
+      textLines: TEXT_LINES.has(raw.textLines) ? raw.textLines : "both",
+      wordsTop: WORD_COUNTS.has(wordsTop) ? wordsTop : 0,
+      wordsBottom: WORD_COUNTS.has(wordsBottom) ? wordsBottom : 0,
+      grammarWithNames: Boolean(raw.grammarWithNames)
+    };
+    if (snapshot.textSource === "custom" && raw.captions && typeof raw.captions === "object") {
+      snapshot.captions = {
+        top: String(raw.captions.top == null ? "" : raw.captions.top),
+        bottom: String(raw.captions.bottom == null ? "" : raw.captions.bottom)
+      };
+      snapshot.longText = Boolean(raw.longText);
+    }
+    return snapshot;
+  }
+
+  function loadLikeMeta() {
+    const map = new Map();
+    const raw = safeStorage.get(STORAGE_LIKE_META);
+    if (!raw) {
+      return map;
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return map;
+      }
+      Object.keys(parsed).forEach((key) => {
+        const seed = canonicalSeed(key);
+        if (seed === null) {
+          return;
+        }
+        const snapshot = sanitizeLikeSnapshot(parsed[key]);
+        if (snapshot) {
+          map.set(seed, snapshot);
+        }
+      });
+    } catch (error) {
+    }
+    return map;
+  }
+
+  function saveLikeMeta() {
+    const payload = {};
+    state.likedMeta.forEach((snapshot, seed) => {
+      if (!snapshot || typeof snapshot !== "object") {
+        return;
+      }
+      payload[String(seed)] = snapshot;
+    });
+    safeStorage.set(STORAGE_LIKE_META, JSON.stringify(payload));
   }
 
   function loadCommunityLikes() {
@@ -208,6 +274,8 @@ export {
   safeStorage,
   loadLikes,
   saveLikes,
+  loadLikeMeta,
+  saveLikeMeta,
   loadCommunityLikes,
   saveCommunityLikes,
   saveLastSeed,

@@ -20,10 +20,10 @@ import {
 } from "../config.js";
 import { state } from "../state.js";
 import { dom, topSentinel, bottomSentinel, showToast } from "../dom.js";
-import { safeStorage, saveLikes, saveLastSeed, saveLastSeedSoon } from "../core/storage.js";
+import { safeStorage, saveLikes, saveLikeMeta, saveLastSeed, saveLastSeedSoon } from "../core/storage.js";
 import { backendAdapter } from "../core/backend.js";
 import { canonicalSeed, makeRandomSeed, randomFeedSeed, shortSeed } from "../engine/prng.js";
-import { normalizeWordCount } from "../engine/text.js";
+import { normalizeWordCount, getMemeText, isLongTextMode } from "../engine/text.js";
 import { cancelOnlinePhoto } from "../engine/background.js";
 import { activateBundledDictionary, activateCustomDictionary, ensureSourceData } from "../engine/dictionary.js";
 import { renderKeyFor, renderMeme, clearIncomingOverride } from "../ui/render.js";
@@ -82,25 +82,166 @@ function makeCard(seedString) {
   return entry;
 }
 
+function captureLikeSnapshot(seed) {
+  const snapshot = {
+    bgMode: state.backgroundMode,
+    mode: state.mode,
+    textSource: state.textSource,
+    textLines: state.textLines,
+    wordsTop: state.wordsTop,
+    wordsBottom: state.wordsBottom,
+    grammarWithNames: state.grammarWithNames
+  };
+  if (state.textSource === "custom") {
+    const captions = getMemeText(seed);
+    snapshot.captions = {
+      top: String(captions.top == null ? "" : captions.top),
+      bottom: String(captions.bottom == null ? "" : captions.bottom)
+    };
+    snapshot.longText = isLongTextMode(state.mode);
+  }
+  return snapshot;
+}
+
+function normalizeLikedSnapshot(raw) {
+  if (!raw || typeof raw !== "object") {
+    return null;
+  }
+  return {
+    bgMode: BG_MODES.has(raw.bgMode) ? raw.bgMode : state.backgroundMode,
+    mode: TEXT_MODES.has(raw.mode) ? raw.mode : state.mode,
+    textSource: TEXT_SOURCES.has(raw.textSource) ? raw.textSource : state.textSource,
+    textLines: TEXT_LINES.has(raw.textLines) ? raw.textLines : state.textLines,
+    wordsTop: normalizeWordCount(raw.wordsTop),
+    wordsBottom: normalizeWordCount(raw.wordsBottom),
+    grammarWithNames: Boolean(raw.grammarWithNames),
+    longText: typeof raw.longText === "boolean" ? raw.longText : null,
+    captions: raw.captions && typeof raw.captions === "object"
+      ? {
+        top: String(raw.captions.top == null ? "" : raw.captions.top),
+        bottom: String(raw.captions.bottom == null ? "" : raw.captions.bottom)
+      }
+      : null
+  };
+}
+
+function withSnapshotTextState(meta, callback) {
+  const previous = {
+    mode: state.mode,
+    wordsTop: state.wordsTop,
+    wordsBottom: state.wordsBottom,
+    grammarWithNames: state.grammarWithNames
+  };
+  state.mode = meta.mode;
+  state.wordsTop = meta.wordsTop;
+  state.wordsBottom = meta.wordsBottom;
+  state.grammarWithNames = meta.grammarWithNames;
+  try {
+    return callback();
+  } finally {
+    state.mode = previous.mode;
+    state.wordsTop = previous.wordsTop;
+    state.wordsBottom = previous.wordsBottom;
+    state.grammarWithNames = previous.grammarWithNames;
+  }
+}
+
+function snapshotCaptions(seed, meta) {
+  let captions;
+  if (meta.textSource === "custom" && meta.captions) {
+    captions = meta.captions;
+  } else {
+    captions = withSnapshotTextState(meta, () => getMemeText(seed));
+  }
+  let top = String(captions && captions.top != null ? captions.top : "");
+  let bottom = String(captions && captions.bottom != null ? captions.bottom : "");
+  if (meta.textLines === "top") {
+    bottom = "";
+  } else if (meta.textLines === "bottom") {
+    top = "";
+  }
+  return { top, bottom };
+}
+
+function likedRenderInfo(entry) {
+  if (!entry || !state.onlyLiked) {
+    return null;
+  }
+  const meta = normalizeLikedSnapshot(state.likedMeta.get(entry.seed));
+  if (!meta) {
+    return null;
+  }
+  return Object.assign({}, meta, {
+    captions: snapshotCaptions(entry.seed, meta),
+    longText: meta.longText == null ? isLongTextMode(meta.mode) : meta.longText
+  });
+}
+
+function entryRenderInfo(entry) {
+  return likedRenderInfo(entry);
+}
+
+function likedRenderKey(seed, info) {
+  return [
+    "liked",
+    String(seed),
+    info.bgMode,
+    info.mode,
+    info.textSource,
+    info.textLines,
+    String(info.wordsTop),
+    String(info.wordsBottom),
+    info.grammarWithNames ? "names" : "plain",
+    info.longText ? "long" : "short",
+    info.textSource === "custom" ? info.captions.top + "\u0001" + info.captions.bottom : ""
+  ].join("|");
+}
+
 function paintEntry(entry) {
   if (!entry || !entry.canvas) {
     return false;
   }
   const override = entry.override || null;
-  const key = renderKeyFor(entry.seed) + (override ? "|ov:" + override.id : "");
-  if (entry.canvas.dataset.renderKey === key) {
-    entry.canvas.classList.remove("pending");
-    return false;
-  }
   if (override) {
+    const key = renderKeyFor(entry.seed) + "|ov:" + override.id;
+    if (entry.canvas.dataset.renderKey === key) {
+      entry.canvas.classList.remove("pending");
+      return false;
+    }
     renderMeme(entry.canvas, entry.seed, {
       bgMode: override.bg,
       captions: { top: override.top, bottom: override.bottom },
       key
     });
-  } else {
-    renderMeme(entry.canvas, entry.seed);
+    entry.canvas.dataset.renderKey = key;
+    entry.canvas.classList.remove("pending");
+    return true;
   }
+
+  const likedInfo = likedRenderInfo(entry);
+  if (likedInfo) {
+    const key = likedRenderKey(entry.seed, likedInfo);
+    if (entry.canvas.dataset.renderKey === key) {
+      entry.canvas.classList.remove("pending");
+      return false;
+    }
+    renderMeme(entry.canvas, entry.seed, {
+      bgMode: likedInfo.bgMode,
+      captions: likedInfo.captions,
+      longText: likedInfo.longText,
+      key
+    });
+    entry.canvas.dataset.renderKey = key;
+    entry.canvas.classList.remove("pending");
+    return true;
+  }
+
+  const key = renderKeyFor(entry.seed);
+  if (entry.canvas.dataset.renderKey === key) {
+    entry.canvas.classList.remove("pending");
+    return false;
+  }
+  renderMeme(entry.canvas, entry.seed);
   entry.canvas.dataset.renderKey = key;
   entry.canvas.classList.remove("pending");
   return true;
@@ -838,10 +979,13 @@ function toggleLike() {
   const wasLiked = state.likedSeeds.has(state.currentSeed);
   if (wasLiked) {
     state.likedSeeds.delete(state.currentSeed);
+    state.likedMeta.delete(state.currentSeed);
   } else {
     state.likedSeeds.add(state.currentSeed);
+    state.likedMeta.set(state.currentSeed, captureLikeSnapshot(state.currentSeed));
   }
   saveLikes();
+  saveLikeMeta();
   state.likedOrder = getLikedOrder();
   updateCurrentUI();
   backendAdapter.recordAction(wasLiked ? "unlike" : "like", state.currentSeed);
@@ -887,6 +1031,19 @@ function shareCurrent() {
     showToast("Нет активного мема");
     return;
   }
+  const entry = state.cards[state.activeIndex];
+  const info = entryRenderInfo(entry);
+  if (info) {
+    openShareDialog({
+      seed: entry.seed,
+      bg: info.bgMode,
+      textMode: info.mode,
+      textPos: info.textLines,
+      top: info.captions.top,
+      bottom: info.captions.bottom
+    });
+    return;
+  }
   openShareDialog();
 }
 
@@ -910,6 +1067,7 @@ function goRandom() {
 export {
   makeCard,
   paintEntry,
+  entryRenderInfo,
   enqueueRender,
   processRenderQueue,
   redrawAllCards,

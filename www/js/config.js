@@ -15,6 +15,7 @@
   const SUPABASE_ANON_KEY = "sb_publishable_OYzle2C8VzbxSmlxQ9FADg_aGxoEOUJ";
 
   const STORAGE_LIKES = "babylon.likes.v1";
+  const STORAGE_LIKE_META = "babylon.likeMeta.v1";
   const STORAGE_TEXT_MODE = "babylon.textMode.v1";
   const STORAGE_TEXT_SOURCE = "babylon.textSource.v1";
   const STORAGE_TEXT_LINES = "babylon.textLines.v1";
@@ -34,6 +35,7 @@
   const STORAGE_GRAMMAR_NAMES = "babel_grammar_names";
   const AUTH_EXPIRY_MARGIN_SEC = 60;
   const LEGACY_DICT_KEY = "babylonMemeDictionary.v1";
+  const LEGACY_WIKIMEDIA_BEFORE_MS = 1797435405000;
 
   const STATS_SYNC_INTERVAL_MS = 45000;
   const GLOBAL_STATS_CACHE_MS = 90000;
@@ -210,6 +212,7 @@ export {
   SUPABASE_URL,
   SUPABASE_ANON_KEY,
   STORAGE_LIKES,
+  STORAGE_LIKE_META,
   STORAGE_TEXT_MODE,
   STORAGE_TEXT_SOURCE,
   STORAGE_TEXT_LINES,
@@ -229,6 +232,7 @@ export {
   STORAGE_GRAMMAR_NAMES,
   AUTH_EXPIRY_MARGIN_SEC,
   LEGACY_DICT_KEY,
+  LEGACY_WIKIMEDIA_BEFORE_MS,
   STATS_SYNC_INTERVAL_MS,
   GLOBAL_STATS_CACHE_MS,
   GLOBAL_STATS_REFRESH_COOLDOWN_MS,

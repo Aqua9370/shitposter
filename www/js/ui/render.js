@@ -40,7 +40,10 @@ function renderMeme(canvas, seedString, options) {
   if (bg === "online") {
     canvas.dataset.pendingKey = key;
     canvas.dataset.renderKey = key;
-    startOnlinePhoto(canvas, seedString, key, captions, seq, { top: showTop, bottom: showBottom, longText });
+    startOnlinePhoto(canvas, seedString, key, captions, seq, { top: showTop, bottom: showBottom, longText }, {
+      legacyWikimedia: Boolean(opts.legacyWikimedia),
+      skipSeenDedup: Boolean(opts.skipSeenDedup)
+    });
   } else if (canvas.dataset.pendingKey) {
     delete canvas.dataset.pendingKey;
   }

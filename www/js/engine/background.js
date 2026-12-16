@@ -133,26 +133,35 @@ import { drawCaption, layoutCaption } from "./text.js";
   const PHOTO_SEED_LIMIT = 500;
   const PHOTO_PREFIX_UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   const PHOTO_PREFIX_LOWER = "abcdefghijklmnopqrstuvwxyz0123456789";
+  const LEGACY_PHOTO_PREFIX_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+  const LEGACY_PHOTO_PREFIX_FALLBACK = "Aaa";
   const WIKIMEDIA_API_URL = "https://commons.wikimedia.org/w/api.php";
 
   const photoSeenUrls = new Set();
   const photoSeenOrder = [];
   const photoBySeed = new Map();
 
-  function rememberPhotoUrl(seedString, url) {
+  function photoCacheKey(seedString, options) {
+    const opts = options && typeof options === "object" ? options : {};
+    return (opts.legacyWikimedia ? "legacy:" : "new:") +
+      (opts.skipSeenDedup ? "fixed:" : "dedup:") +
+      String(seedString);
+  }
+
+  function rememberPhotoUrl(cacheKey, url, trackSeen) {
     if (!url) {
       return;
     }
-    const seedKey = String(seedString);
-    if (!photoSeenUrls.has(url)) {
+    const key = String(cacheKey);
+    if (trackSeen !== false && !photoSeenUrls.has(url)) {
       photoSeenUrls.add(url);
       photoSeenOrder.push(url);
       while (photoSeenOrder.length > PHOTO_SEEN_LIMIT) {
         photoSeenUrls.delete(photoSeenOrder.shift());
       }
     }
-    photoBySeed.delete(seedKey);
-    photoBySeed.set(seedKey, url);
+    photoBySeed.delete(key);
+    photoBySeed.set(key, url);
     while (photoBySeed.size > PHOTO_SEED_LIMIT) {
       const oldest = photoBySeed.keys().next();
       if (oldest.done) {
@@ -167,8 +176,16 @@ import { drawCaption, layoutCaption } from "./text.js";
     return next() % 5 < 4 ? "wikimedia" : "picsum";
   }
 
-  function photoPrefixFor(seedString, salt) {
+  function photoPrefixFor(seedString, salt, legacy) {
     const randInt = createRandInt(seedString, salt);
+    if (legacy) {
+      const length = randInt(0, 1) === 1 ? 4 : 3;
+      let prefix = "";
+      for (let i = 0; i < length; i += 1) {
+        prefix += LEGACY_PHOTO_PREFIX_CHARS.charAt(randInt(0, LEGACY_PHOTO_PREFIX_CHARS.length - 1));
+      }
+      return prefix;
+    }
     let prefix = PHOTO_PREFIX_UPPER.charAt(randInt(0, PHOTO_PREFIX_UPPER.length - 1));
     const tailLength = randInt(0, 1) === 1 ? 2 : 1;
     for (let i = 0; i < tailLength; i += 1) {
@@ -181,7 +198,7 @@ import { drawCaption, layoutCaption } from "./text.js";
     return "https://picsum.photos/seed/" + shortHashFor(seedString) + "/600/600";
   }
 
-  async function fetchWikimediaCandidates(prefix, timeoutMs) {
+  async function fetchWikimediaCandidates(prefix, timeoutMs, limit) {
     if (!(timeoutMs > 0)) {
       return [];
     }
@@ -197,10 +214,12 @@ import { drawCaption, layoutCaption } from "./text.js";
     }
 
     try {
+      const parsedLimit = Number(limit);
+      const safeLimit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.floor(parsedLimit) : 30;
       const url = WIKIMEDIA_API_URL +
         "?action=query&generator=allimages" +
         "&gaifrom=" + encodeURIComponent(prefix) +
-        "&gailimit=30" +
+        "&gailimit=" + safeLimit +
         "&prop=imageinfo" +
         "&iiprop=" + encodeURIComponent("url|mime|size") +
         "&iiurlwidth=600" +
@@ -250,30 +269,36 @@ import { drawCaption, layoutCaption } from "./text.js";
     }
   }
 
-  async function wikimediaPhotoUrl(seedString, timeoutMs) {
+  async function wikimediaPhotoUrl(seedString, timeoutMs, options) {
     if (!(timeoutMs > 0)) {
       return null;
     }
-    const seedKey = String(seedString);
-    const cached = photoBySeed.get(seedKey);
+    const opts = options && typeof options === "object" ? options : {};
+    const legacy = Boolean(opts.legacyWikimedia);
+    const skipSeen = Boolean(opts.skipSeenDedup);
+    const cacheKey = photoCacheKey(seedString, opts);
+    const cached = photoBySeed.get(cacheKey);
     if (cached) {
       return cached;
     }
 
     const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
     const deadline = now() + timeoutMs;
-    const prefixes = [
-      photoPrefixFor(seedString, 0x57494b31),
-      photoPrefixFor(seedString, 0x57494b32),
-      photoPrefixFor(seedString, 0x57494b33)
-    ];
+    const prefixes = legacy
+      ? [photoPrefixFor(seedString, 0x57494b31, true), LEGACY_PHOTO_PREFIX_FALLBACK]
+      : [
+        photoPrefixFor(seedString, 0x57494b31, false),
+        photoPrefixFor(seedString, 0x57494b32, false),
+        photoPrefixFor(seedString, 0x57494b33, false)
+      ];
+    const limit = legacy ? 12 : 30;
 
     for (let attempt = 0; attempt < prefixes.length; attempt += 1) {
       const left = Math.floor(deadline - now());
       if (left <= 0) {
         break;
       }
-      const candidates = await fetchWikimediaCandidates(prefixes[attempt], Math.min(left, 2000));
+      const candidates = await fetchWikimediaCandidates(prefixes[attempt], Math.min(left, 2000), limit);
       if (candidates.length === 0) {
         continue;
       }
@@ -281,8 +306,8 @@ import { drawCaption, layoutCaption } from "./text.js";
       const start = randInt(0, candidates.length - 1);
       for (let i = 0; i < candidates.length; i += 1) {
         const candidate = candidates[(start + i) % candidates.length];
-        if (!photoSeenUrls.has(candidate)) {
-          rememberPhotoUrl(seedKey, candidate);
+        if (skipSeen || !photoSeenUrls.has(candidate)) {
+          rememberPhotoUrl(cacheKey, candidate, !skipSeen);
           return candidate;
         }
       }
@@ -361,11 +386,16 @@ import { drawCaption, layoutCaption } from "./text.js";
     return canvas.__onlineSeq;
   }
 
-  function startOnlinePhoto(canvas, seedString, key, captions, seq, visibility) {
+  function startOnlinePhoto(canvas, seedString, key, captions, seq, visibility, options) {
     const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) {
       return;
     }
+    const opts = options && typeof options === "object" ? options : {};
+    const legacyWikimedia = Boolean(opts.legacyWikimedia);
+    const skipSeenDedup = Boolean(opts.skipSeenDedup);
+    const photoOptions = { legacyWikimedia, skipSeenDedup };
+    const photoCache = photoCacheKey(seedString, photoOptions);
     const showTop = !visibility || visibility.top !== false;
     const showBottom = !visibility || visibility.bottom !== false;
     const longText = Boolean(visibility && visibility.longText);
@@ -391,18 +421,17 @@ import { drawCaption, layoutCaption } from "./text.js";
 
     const run = async () => {
       try {
-        const seedKey = String(seedString);
         let image = null;
         let imageUrl = "";
 
-        const cached = photoBySeed.get(seedKey);
+        const cached = photoBySeed.get(photoCache);
         if (cached) {
           image = await loadOnlineImage(cached, remaining());
           if (image) {
             imageUrl = cached;
-            rememberPhotoUrl(seedKey, cached);
+            rememberPhotoUrl(photoCache, cached, !skipSeenDedup);
           } else {
-            photoBySeed.delete(seedKey);
+            photoBySeed.delete(photoCache);
           }
         }
 
@@ -410,11 +439,11 @@ import { drawCaption, layoutCaption } from "./text.js";
           const source = photoSourceFor(seedString);
 
           const tryWikimedia = async () => {
-            const url = await wikimediaPhotoUrl(seedString, Math.min(remaining(), 2200));
+            const url = await wikimediaPhotoUrl(seedString, Math.min(remaining(), 2200), photoOptions);
             if (!url || done || !isCurrent()) {
               return null;
             }
-            rememberPhotoUrl(seedKey, url);
+            rememberPhotoUrl(photoCache, url, !skipSeenDedup);
             const loaded = await loadOnlineImage(url, remaining());
             return loaded ? { image: loaded, url } : null;
           };
@@ -424,7 +453,7 @@ import { drawCaption, layoutCaption } from "./text.js";
             if (!url || done || !isCurrent()) {
               return null;
             }
-            rememberPhotoUrl(seedKey, url);
+            rememberPhotoUrl(photoCache, url, !skipSeenDedup);
             const loaded = await loadOnlineImage(url, remaining());
             return loaded ? { image: loaded, url } : null;
           };

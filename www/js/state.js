@@ -25,6 +25,7 @@ export const state = {
   grammarFixedPhraseCache: new Map(),
   grammarFixedRecentFirst: [],
   likedSeeds: new Set(),
+  likedMeta: new Map(),
   likedOrder: [],
   communityLikedIds: new Set(),
   onlyLiked: false,

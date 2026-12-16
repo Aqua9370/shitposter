@@ -6,7 +6,8 @@ import {
   setRailIcon,
   normalizeBgMode,
   normalizeTextMode,
-  deriveTextPos
+  deriveTextPos,
+  LEGACY_WIKIMEDIA_BEFORE_MS
 } from "../config.js";
 import { state } from "../state.js";
 import { dom, showToast, copyText } from "../dom.js";
@@ -19,7 +20,7 @@ import { renderMeme } from "../ui/render.js";
 import { openCaptionOverlay } from "../ui/captionOverlay.js";
 import { switchTab } from "../ui/tabs.js";
 import { attachDoubleTapLike } from "../ui/doubleTapLike.js";
-import { cancelCanvasLoads } from "./feed.js";
+import { cancelCanvasLoads, entryRenderInfo } from "./feed.js";
 import { openComments } from "./comments.js";
 import { memeFileId, saveImage, openShareDialog } from "./nativeShare.js";
 
@@ -192,6 +193,8 @@ function makeCommunityCard(meme) {
     top: String(data.top_text == null ? "" : data.top_text),
     bottom: String(data.bottom_text == null ? "" : data.bottom_text)
   };
+  const createdAt = Date.parse(data.created_at == null ? "" : String(data.created_at));
+  const legacyWikimedia = Number.isFinite(createdAt) && createdAt < LEGACY_WIKIMEDIA_BEFORE_MS;
   data.likes = statsCount(data.likes);
   data.comments_count = statsCount(data.comments_count);
 
@@ -384,10 +387,7 @@ function makeCommunityCard(meme) {
       if (!(target instanceof Element)) {
         return true;
       }
-      if (target.closest("button, a, input, textarea, select, label, .meme-badge, .meme-caption-row, [contenteditable='true']")) {
-        return true;
-      }
-      return !target.closest(".canvas-shell");
+      return Boolean(target.closest("button, a, input, textarea, select, label, .meme-badge, .meme-caption-row, .community-meta, [contenteditable='true']"));
     },
     onDoubleTap: () => {
       if (!id) {
@@ -442,13 +442,16 @@ function makeCommunityCard(meme) {
 
   renderLikeState();
 
-  const key = "cm:" + id + "|" + bg + "|" + seedString;
+  const key = "cm:" + id + "|" + bg + "|" + seedString +
+    "|legacy:" + (legacyWikimedia ? "1" : "0") + "|skip:1";
   try {
     renderMeme(canvas, seedString, {
       bgMode: bg,
       captions,
       key,
-      longText: isLongTextMode(textMode)
+      longText: isLongTextMode(textMode),
+      legacyWikimedia,
+      skipSeenDedup: true
     });
   } catch (error) {
   }
@@ -479,6 +482,19 @@ async function showCommunityMemeById(id, updateLocation) {
 }
 
 function communityPayloadFor(entry) {
+  const info = entryRenderInfo(entry);
+  if (info) {
+    return {
+      device_id: getDeviceId(),
+      seed: entry.seed,
+      bg_mode: info.bgMode,
+      text_mode: info.mode,
+      top_text: info.captions.top ? normalizeCaption(info.captions.top) : "",
+      bottom_text: info.captions.bottom ? normalizeCaption(info.captions.bottom) : "",
+      likes: 0,
+      views: 0
+    };
+  }
   const source = entry.captions || getMemeText(entry.seed);
   return {
     device_id: getDeviceId(),
@@ -498,13 +514,18 @@ function publishedMemeIdForSeed(seed) {
     return "";
   }
   const entry = state.cards.find((item) => item && item.seed === value) || null;
-  const source = (entry && entry.captions) || getMemeText(value);
+  const info = entryRenderInfo(entry);
+  const source = info ? info.captions : (entry && entry.captions) || getMemeText(value);
   const keyMeme = {
     seed: value,
-    bg_mode: (entry && entry.bgMode) || state.backgroundMode,
-    text_mode: state.mode,
-    top_text: state.textLines === "bottom" ? "" : normalizeCaption(source.top),
-    bottom_text: state.textLines === "top" ? "" : normalizeCaption(source.bottom)
+    bg_mode: info ? info.bgMode : (entry && entry.bgMode) || state.backgroundMode,
+    text_mode: info ? info.mode : state.mode,
+    top_text: info
+      ? (info.captions.top ? normalizeCaption(info.captions.top) : "")
+      : (state.textLines === "bottom" ? "" : normalizeCaption(source.top)),
+    bottom_text: info
+      ? (info.captions.bottom ? normalizeCaption(info.captions.bottom) : "")
+      : (state.textLines === "top" ? "" : normalizeCaption(source.bottom))
   };
   const contentKey = memeContentKey(keyMeme);
   const cached = getPublishedMeme(contentKey);

@@ -8,7 +8,8 @@ import {
   normalizeBgMode,
   normalizeTextMode,
   normalizeTextPos,
-  deriveTextPos
+  deriveTextPos,
+  LEGACY_WIKIMEDIA_BEFORE_MS
 } from "../config.js";
 import { state } from "../state.js";
 import { dom, showToast, copyText } from "../dom.js";
@@ -32,7 +33,7 @@ import {
   renderDirectTargets
 } from "./contacts.js";
 import { isNativePlatform, nativePlugin, saveImage, memeFileId, shareLink } from "./nativeShare.js";
-import { getLikedOrder } from "./feed.js";
+import { getLikedOrder, entryRenderInfo } from "./feed.js";
 import { pushHistoryLayer, popHistoryLayer } from "../ui/historyNav.js";
 
 const {
@@ -766,6 +767,19 @@ function currentMemeSharePayload() {
   }
   const entry = state.cards[state.activeIndex];
   const override = entry && entry.override ? entry.override : null;
+  if (!override) {
+    const info = entryRenderInfo(entry);
+    if (info) {
+      return {
+        seed: state.currentSeed,
+        bg_mode: info.bgMode,
+        text_mode: info.mode,
+        text_pos: info.textLines,
+        top_text: info.captions.top ? normalizeCaption(info.captions.top) : "",
+        bottom_text: info.captions.bottom ? normalizeCaption(info.captions.bottom) : ""
+      };
+    }
+  }
   const source = override
     ? { top: String(override.top == null ? "" : override.top), bottom: String(override.bottom == null ? "" : override.bottom) }
     : getMemeText(state.currentSeed);
@@ -952,12 +966,17 @@ function openMemePreview(share) {
     memePreviewBadge.hidden = !payload.memeId;
   }
   resetPreviewGesture();
+  const previewCreatedAt = Date.parse(share && share.created_at ? share.created_at : "");
+  const legacyWikimedia = Number.isFinite(previewCreatedAt) && previewCreatedAt < LEGACY_WIKIMEDIA_BEFORE_MS;
   try {
     renderMeme(memePreviewCanvas, payload.seed, {
       bgMode: payload.bg,
       captions: { top: payload.top, bottom: payload.bottom },
-      key: "preview|" + payload.seed + "|" + payload.bg + "|" + payload.textMode + "|" + payload.pos + "|" + payload.top + "|" + payload.bottom,
-      longText: isLongTextMode(payload.textMode)
+      key: "preview|" + payload.seed + "|" + payload.bg + "|" + payload.textMode + "|" + payload.pos + "|" + payload.top + "|" + payload.bottom +
+        "|legacy:" + (legacyWikimedia ? "1" : "0") + "|skip:1",
+      longText: isLongTextMode(payload.textMode),
+      legacyWikimedia,
+      skipSeenDedup: true
     });
   } catch (error) {
   }

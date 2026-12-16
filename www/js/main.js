@@ -16,7 +16,7 @@ import {
 } from "./config.js";
 import { state } from "./state.js";
 import { dom, showToast, topSentinel, bottomSentinel } from "./dom.js";
-import { safeStorage, loadLikes, loadCommunityLikes, saveLastSeed } from "./core/storage.js";
+import { safeStorage, loadLikes, loadLikeMeta, loadCommunityLikes, saveLastSeed } from "./core/storage.js";
 import { getDeviceId } from "./core/identity.js";
 import { ensureAuthSession } from "./core/auth.js";
 import { backendAdapter } from "./core/backend.js";
@@ -748,10 +748,7 @@ const {
         if (!(target instanceof Element)) {
           return true;
         }
-        if (target.closest("button, a, input, textarea, select, label, .meme-badge, [contenteditable='true']")) {
-          return true;
-        }
-        return !target.closest(".canvas-shell");
+        return Boolean(target.closest("button, a, input, textarea, select, label, .meme-badge, .meme-caption-row, .community-meta, [contenteditable='true']"));
       },
       canReact: (target) => {
         const card = target instanceof Element ? target.closest(".card") : null;
@@ -1086,6 +1083,7 @@ async function init() {
   });
 
   state.likedSeeds = loadLikes();
+  state.likedMeta = loadLikeMeta();
   state.likedOrder = getLikedOrder();
   state.communityLikedIds = loadCommunityLikes();
   state.contacts = loadContacts();

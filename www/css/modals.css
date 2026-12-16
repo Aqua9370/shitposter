@@ -1082,9 +1082,16 @@
     overflow-wrap: anywhere;
   }
 
+  .comment-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+  }
+
   .comment-reply-button {
     flex: 0 0 auto;
-    margin-left: auto;
     min-height: 22px;
     padding: 0 8px;
     border: 1px solid rgba(255, 255, 255, 0.14);
@@ -1099,6 +1106,44 @@
 
   .comment-reply-button:active {
     background: rgba(255, 255, 255, 0.12);
+  }
+
+  .comment-like-button {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 3px;
+    min-height: 22px;
+    padding: 0 7px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #b9b9c4;
+    font-family: inherit;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .comment-like-button .comment-like-icon {
+    font-size: 11px;
+    line-height: 1;
+  }
+
+  .comment-like-button.liked {
+    border-color: rgba(255, 79, 129, 0.55);
+    background: rgba(255, 79, 129, 0.14);
+    color: #ff6f9c;
+  }
+
+  .comment-like-button:active {
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  .comment-like-button:disabled {
+    opacity: 0.55;
   }
 
   .comment-meta {

@@ -140,7 +140,58 @@ function createCommentNode(comment, options) {
   replyButton.className = "comment-reply-button";
   replyButton.textContent = "Ответить";
   replyButton.addEventListener("click", () => startReply(comment));
-  meta.appendChild(replyButton);
+
+  const likeButton = document.createElement("button");
+  likeButton.type = "button";
+  likeButton.className = "comment-like-button";
+  const likeIcon = document.createElement("span");
+  likeIcon.className = "comment-like-icon";
+  likeIcon.textContent = "♥";
+  likeIcon.setAttribute("aria-hidden", "true");
+  const likeCount = document.createElement("span");
+  likeCount.className = "comment-like-count";
+  likeButton.appendChild(likeIcon);
+  likeButton.appendChild(likeCount);
+
+  let likeBusy = false;
+
+  function renderCommentLike() {
+    const liked = Boolean(comment.likedByMe);
+    likeButton.classList.toggle("liked", liked);
+    likeButton.setAttribute("aria-pressed", String(liked));
+    likeButton.setAttribute("aria-label", liked ? "Убрать лайк с комментария" : "Лайкнуть комментарий");
+    likeCount.textContent = String(statsCount(comment.likes_count));
+    likeButton.disabled = likeBusy || !normalizeId(comment.id);
+  }
+
+  likeButton.addEventListener("click", async () => {
+    const id = normalizeId(comment.id);
+    if (!id || likeBusy) {
+      return;
+    }
+    likeBusy = true;
+    renderCommentLike();
+    try {
+      const result = await backendAdapter.toggleCommentLike(id);
+      if (result) {
+        comment.likedByMe = Boolean(result.liked);
+        comment.likes_count = statsCount(result.likes_count);
+      }
+    } catch (error) {
+      showToast("Не удалось изменить лайк");
+    } finally {
+      likeBusy = false;
+      renderCommentLike();
+    }
+  });
+
+  renderCommentLike();
+
+  const actions = document.createElement("div");
+  actions.className = "comment-actions";
+  actions.appendChild(likeButton);
+  actions.appendChild(replyButton);
+  meta.appendChild(actions);
 
   item.appendChild(meta);
 

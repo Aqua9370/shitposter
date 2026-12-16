@@ -55,13 +55,15 @@ function openCaptionOverlay(options) {
     captionHistoryPushed = pushHistoryLayer("caption");
   }
 
-  window.setTimeout(() => {
-    try {
-      dom.captionInput.focus();
-      dom.captionInput.setSelectionRange(initial.length, initial.length);
-    } catch (error) {
-    }
-  }, 40);
+  if (captionMode === "edit") {
+    window.setTimeout(() => {
+      try {
+        dom.captionInput.focus();
+        dom.captionInput.setSelectionRange(initial.length, initial.length);
+      } catch (error) {
+      }
+    }, 40);
+  }
   return true;
 }
 
