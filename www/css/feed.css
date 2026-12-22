@@ -1,4 +1,4 @@
-  /* ---------- feed ---------- */
+  /* ---------- Feed ---------- */
 
   .feed {
     position: fixed;
@@ -36,9 +36,7 @@
     overflow: hidden;
     scroll-snap-align: start;
     scroll-snap-stop: always;
-    background:
-      radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.035), transparent 36%),
-      #000;
+    background: #000;
   }
 
   .canvas-shell {
@@ -46,19 +44,8 @@
     width: var(--canvas-size);
     height: var(--canvas-size);
     max-width: 100%;
-    border-radius: 10px;
+    border-radius: var(--radius-md);
     isolation: isolate;
-  }
-
-  .canvas-shell::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    inset: 8%;
-    border-radius: 30%;
-    background: linear-gradient(135deg, rgba(254, 44, 85, 0.28), rgba(37, 244, 238, 0.22));
-    filter: blur(34px);
-    opacity: 0.3;
   }
 
   .canvas-shell::after {
@@ -66,9 +53,9 @@
     position: absolute;
     z-index: 2;
     inset: 0;
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    border: 1px solid var(--border-subtle);
     border-radius: inherit;
-    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.66);
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.75);
     pointer-events: none;
   }
 
@@ -78,14 +65,14 @@
     height: 100%;
     max-width: 100%;
     border-radius: inherit;
-    background: #151515;
+    background: #121214;
     image-rendering: auto;
     user-select: none;
     -webkit-user-drag: none;
   }
 
   .meme-canvas.pending {
-    background: linear-gradient(110deg, #141419 8%, #23232c 18%, #141419 33%);
+    background: linear-gradient(110deg, #141419 8%, #22222a 18%, #141419 33%);
     background-size: 220% 100%;
     animation: shimmer 1.4s linear infinite;
   }
@@ -95,17 +82,17 @@
     to { background-position: -120% 0; }
   }
 
-  /* ---------- action rail ---------- */
+  /* ---------- Action Rail (TikTok Dark UI) ---------- */
 
   .action-rail {
     position: fixed;
     top: 50%;
-    right: max(8px, calc((100vw - var(--canvas-size)) / 2 - 68px));
-    z-index: 42;
+    right: max(12px, calc((100vw - var(--canvas-size)) / 2 - 72px));
+    z-index: var(--z-rail);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     transform: translateY(-50%);
   }
 
@@ -113,9 +100,9 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 3px;
-    width: 58px;
-    min-height: 60px;
+    gap: 4px;
+    width: 60px;
+    min-height: 64px;
     padding: 0;
     border: 0;
     background: transparent;
@@ -126,19 +113,19 @@
   .rail-icon {
     display: grid;
     place-items: center;
-    width: 46px;
-    height: 46px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    width: 48px;
+    height: 48px;
+    border: 1px solid var(--border-medium);
     border-radius: 50%;
-    background: rgba(22, 22, 27, 0.66);
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
+    background: rgba(22, 22, 24, 0.78);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    transition: transform 130ms ease, background 150ms ease, border-color 150ms ease;
+    transition: transform 120ms ease, background 150ms ease, border-color 150ms ease;
   }
 
   .rail-button:active .rail-icon {
-    transform: scale(0.9);
+    transform: scale(0.92);
   }
 
   .rail-button svg {
@@ -148,26 +135,26 @@
     stroke: currentColor;
     stroke-linecap: round;
     stroke-linejoin: round;
-    stroke-width: 1.9;
+    stroke-width: 2;
     pointer-events: none;
   }
 
   .rail-label {
-    color: #f2f2f5;
-    font-size: 9px;
+    color: #ffffff;
+    font-size: 11px;
     font-weight: 700;
-    line-height: 1;
-    text-shadow: 0 1px 4px #000;
+    line-height: 1.1;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
     white-space: nowrap;
   }
 
   .rail-count {
-    min-height: 9px;
-    color: #b9b9c2;
-    font-size: 9px;
+    min-height: 11px;
+    color: var(--text-secondary);
+    font-size: 11px;
     font-weight: 700;
-    line-height: 1;
-    text-shadow: 0 1px 4px #000;
+    line-height: 1.1;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
   }
 
   .rail-button.liked {
@@ -175,9 +162,9 @@
   }
 
   .rail-button.liked .rail-icon {
-    border-color: rgba(254, 44, 85, 0.62);
-    background: rgba(254, 44, 85, 0.24);
-    box-shadow: 0 8px 24px rgba(254, 44, 85, 0.24);
+    border-color: rgba(254, 44, 85, 0.65);
+    background: rgba(254, 44, 85, 0.22);
+    box-shadow: 0 8px 24px rgba(254, 44, 85, 0.3);
   }
 
   .rail-button.liked svg {
@@ -196,27 +183,36 @@
 
   @keyframes likePop {
     0% { transform: scale(1); }
-    42% { transform: scale(1.2); }
+    42% { transform: scale(1.22); }
     72% { transform: scale(0.94); }
     100% { transform: scale(1); }
   }
 
-  /* ---------- double-tap heart ---------- */
+  /* ---------- Double-Tap Heart ---------- */
 
   .tap-heart {
     position: fixed;
-    z-index: 70;
+    z-index: var(--z-words);
     transform: translate(-50%, -50%) scale(0.3);
     color: var(--accent);
-    font-size: 76px;
-    font-weight: 900;
+    font-size: 0;
     line-height: 1;
     opacity: 0;
     pointer-events: none;
-    text-shadow: 0 0 22px rgba(254, 44, 85, 0.55), 0 6px 18px rgba(0, 0, 0, 0.35);
     user-select: none;
     will-change: transform, opacity;
     animation: tapHeartPop 720ms cubic-bezier(0.17, 0.89, 0.32, 1.28) forwards;
+  }
+
+  .tap-heart::before {
+    content: "";
+    display: block;
+    width: 84px;
+    height: 84px;
+    background: var(--accent);
+    filter: drop-shadow(0 0 20px rgba(254, 44, 85, 0.65));
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'/%3E%3C/svg%3E") no-repeat center / contain;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Cpath d='M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'/%3E%3C/svg%3E") no-repeat center / contain;
   }
 
   @keyframes tapHeartPop {
@@ -238,36 +234,36 @@
     }
   }
 
-  /* ---------- seed pill ---------- */
+  /* ---------- Seed Pill ---------- */
 
   .seed-pill {
     position: fixed;
     bottom: calc(14px + var(--safe-bottom));
     left: calc(12px + var(--safe-left));
-    z-index: 46;
+    z-index: var(--z-tools);
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
     max-width: calc(100vw - 104px);
-    height: 44px;
-    padding: 0 13px 0 12px;
+    height: 42px;
+    padding: 0 14px;
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    border-radius: 999px;
-    background: rgba(19, 19, 24, 0.78);
-    color: #d9d9e0;
+    border: 1px solid var(--border-medium);
+    border-radius: var(--radius-pill);
+    background: rgba(22, 22, 24, 0.85);
+    color: var(--text-primary);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
-    font-size: 9px;
+    font-size: 11px;
     font-weight: 700;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     user-select: none;
   }
 
   .seed-dot {
-    width: 6px;
-    height: 6px;
+    width: 7px;
+    height: 7px;
     flex: 0 0 auto;
     border-radius: 50%;
     background: linear-gradient(135deg, var(--cyan), var(--accent));
@@ -279,8 +275,8 @@
     overflow: hidden;
     color: #fff;
     font-family: Consolas, "Cascadia Code", monospace;
-    font-size: 11px;
-    font-weight: 600;
+    font-size: 12px;
+    font-weight: 700;
     letter-spacing: 0;
     text-overflow: ellipsis;
     text-transform: none;
@@ -288,22 +284,22 @@
   }
 
   .seed-pill svg {
-    width: 12px;
-    height: 12px;
+    width: 14px;
+    height: 14px;
     flex: 0 0 auto;
     fill: none;
     stroke: currentColor;
     stroke-linecap: round;
     stroke-linejoin: round;
-    stroke-width: 1.8;
-    opacity: 0.65;
+    stroke-width: 2;
+    opacity: 0.75;
   }
 
   .canvas-tools {
     position: fixed;
     left: calc((100vw - var(--canvas-size)) / 2);
     top: calc(50% + var(--header-h) / 2 + var(--canvas-size) / 2 + 14px);
-    z-index: 46;
+    z-index: var(--z-tools);
     display: flex;
     align-items: center;
     gap: 8px;
@@ -315,28 +311,29 @@
     bottom: auto;
     left: auto;
     min-width: 0;
-    max-width: min(240px, calc(100vw - 190px));
+    max-width: min(250px, calc(100vw - 190px));
     flex: 0 1 auto;
   }
 
   .lines-toggle {
     flex: 0 0 auto;
-    height: 36px;
+    height: 42px;
     padding: 3px;
-    border-color: rgba(255, 255, 255, 0.16);
-    background: rgba(19, 19, 24, 0.78);
+    border-color: var(--border-medium);
+    background: rgba(22, 22, 24, 0.85);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
   }
 
   .lines-toggle button {
-    height: 28px;
-    min-height: 28px;
-    padding: 0 9px;
-    font-size: 10px;
+    height: 34px;
+    min-height: 34px;
+    padding: 0 12px;
+    font-size: 12px;
+    font-weight: 700;
   }
 
-  /* ---------- community card extras ---------- */
+  /* ---------- Community Card Extras ---------- */
 
   .card-stage {
     display: flex;
@@ -350,31 +347,31 @@
     position: absolute;
     top: 50%;
     left: calc(50% + var(--canvas-size) / 2 + 14px);
-    z-index: 42;
+    z-index: var(--z-rail);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     transform: translateY(-50%);
   }
 
   .meme-badge {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
     max-width: calc(100vw - 24px);
-    margin-top: 10px;
-    padding: 7px 13px;
+    margin-top: 12px;
+    padding: 8px 16px;
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    border-radius: 999px;
-    background: rgba(19, 19, 24, 0.78);
-    color: #d9d9e0;
+    border: 1px solid var(--border-medium);
+    border-radius: var(--radius-pill);
+    background: rgba(22, 22, 24, 0.85);
+    color: var(--text-primary);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
-    font-size: 9px;
+    font-size: 11px;
     font-weight: 700;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     white-space: nowrap;
     user-select: none;
@@ -385,17 +382,17 @@
     overflow: hidden;
     color: #fff;
     font-family: Consolas, "Cascadia Code", monospace;
-    font-size: 11px;
-    font-weight: 600;
+    font-size: 12px;
+    font-weight: 700;
     letter-spacing: 0;
     text-overflow: ellipsis;
     text-transform: none;
   }
 
   .meme-badge-seed {
-    color: #b9b9c2;
+    color: var(--text-secondary);
     font-family: Consolas, "Cascadia Code", monospace;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 600;
     letter-spacing: 0;
     text-transform: none;
@@ -407,7 +404,7 @@
     gap: 8px;
     width: var(--canvas-size);
     max-width: calc(100vw - 24px);
-    margin-top: 8px;
+    margin-top: 10px;
   }
 
   .meme-caption {
@@ -415,19 +412,19 @@
     min-width: 0;
     max-height: 5.6em;
     margin: 0;
-    padding: 8px 12px;
+    padding: 10px 14px;
     overflow-y: auto;
-    border: 1px solid rgba(255, 255, 255, 0.13);
-    border-radius: 12px;
-    background: rgba(19, 19, 24, 0.78);
-    color: #ececf1;
-    font-size: 12px;
-    line-height: 1.4;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background: rgba(22, 22, 24, 0.85);
+    color: var(--text-primary);
+    font-size: 13px;
+    line-height: 1.45;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
     overscroll-behavior: contain;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
   }
 
   .meme-caption[hidden] {
@@ -438,57 +435,74 @@
     display: grid;
     flex: 0 0 auto;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
     padding: 0;
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    border: 1px solid var(--border-medium);
     border-radius: 50%;
-    background: rgba(19, 19, 24, 0.78);
-    color: #e9e9ee;
-    font-family: inherit;
-    font-size: 15px;
+    background: rgba(22, 22, 24, 0.85);
+    color: #ffffff;
+    font-size: 0; /* hides raw ✎ text symbol */
     line-height: 1;
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    cursor: pointer;
+  }
+
+  .meme-caption-edit::before {
+    content: "";
+    display: block;
+    width: 16px;
+    height: 16px;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z'/%3E%3C/svg%3E") no-repeat center / contain;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z'/%3E%3C/svg%3E") no-repeat center / contain;
   }
 
   .meme-caption-edit:active {
-    background: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.18);
   }
 
-
-  /* ---------- community filters ---------- */
+  /* ---------- Community Filters (Strict 40px height) ---------- */
 
   .community-filters {
     position: fixed;
     top: var(--header-h);
     left: 0;
     right: 0;
-    z-index: 44;
+    z-index: var(--z-filters);
     display: flex;
     align-items: center;
     gap: 6px;
     height: 40px;
     padding: 0 calc(8px + var(--safe-right)) 0 calc(8px + var(--safe-left));
-    overflow: hidden;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
     background: var(--header-bg);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .community-filters::-webkit-scrollbar {
+    display: none;
   }
 
   .community-filters .segmented {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     min-width: 0;
     height: 32px;
+    padding: 2px;
   }
 
   .community-filters .segmented button {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     min-width: 0;
     height: 26px;
     min-height: 26px;
     padding: 0 4px;
     overflow: hidden;
-    font-size: 9px;
+    font-size: 11px;
+    font-weight: 700;
     text-overflow: ellipsis;
   }
 
@@ -503,18 +517,15 @@
     display: none;
   }
 
-
   @media (max-width: 370px) {
     .community-filters {
       gap: 4px;
-      padding-left: calc(5px + var(--safe-left));
-      padding-right: calc(5px + var(--safe-right));
+      padding-left: calc(4px + var(--safe-left));
+      padding-right: calc(4px + var(--safe-right));
     }
 
     .community-filters .segmented button {
       padding: 0 2px;
-      font-size: 8px;
-      letter-spacing: -0.02em;
+      font-size: 11px;
     }
   }
-

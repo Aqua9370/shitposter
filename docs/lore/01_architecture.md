@@ -3,6 +3,7 @@
 ## Стек и сборка
 
 - `www/`: нативные ES-модули (относительные `import` `.js`), без сборщика/CDN; `index.html` → `css/{base,feed,messages,modals}.css` + `js/main.js`; canvas 600×600.
+- `www/icons/`: векторные SVG-иконки (`stroke-width: 2`) + прозрачные PNG-фолбэки для `RAIL_ICONS`/`setRailIcon()`; внешних иконок/CDN нет.
 - Android: Capacitor 7 (`capacitor.config.json`, `allowMixedContent:false`, `allowBackup=false`, `usesCleartextTraffic=false`); плагины только `window.Capacitor?.Plugins` (`StatusBar`, `Filesystem`, `Share`, `App`), JS-импортов `@capacitor/*` нет.
 - CI `.github/workflows/build-apk.yml`: push `main`/`workflow_dispatch`; с `RELEASE_KEYSTORE_BASE64` — release (`assembleRelease -PversionCode=${{ github.run_number }}`, `babel-memes-release-apk`), иначе debug (`babel-memes-debug-apk`).
 
@@ -37,10 +38,10 @@
 | `js/features/messages.js` | «Сообщения» (`direct_shares`), E2EE-текст, ответы цитатой, блокировка, превью |
 | `js/features/stats.js` | Статистика, ник |
 | `js/features/nativeShare.js` | StatusBar, сохранение/шаринг |
-| `css/base.css` | Тема, лейаут |
-| `css/feed.css` | Лента, canvas, rail |
-| `css/messages.css` | Сообщения |
-| `css/modals.css` | Диалоги, шиты |
+| `css/base.css` | Токены TikTok Dark UI (`:root`), topbar/toolbar, кнопки, тосты, z-index, тач-отклик |
+| `css/feed.css` | Лента, canvas, action-rail/card-rail, seed-pill, фильтры «Находок» |
+| `css/messages.css` | «Сообщения»: контакты, чат, пузыри, композер, реакции |
+| `css/modals.css` | Диалоги, нижние шиты (`commentsSheet`, `captionOverlay`), превью, статистика |
 
 ## Поток данных
 
