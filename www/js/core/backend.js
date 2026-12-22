@@ -13,7 +13,9 @@ import {
   LEGACY_BG_MODES,
   TEXT_MODES,
   TEXT_LINES,
-  MESSAGES_HISTORY_LIMIT
+  MESSAGES_HISTORY_LIMIT,
+  DIRECT_MSG_TYPES,
+  DIRECT_E2EE_VERSION
 } from "../config.js";
 import { state } from "../state.js";
 import { safeStorage, memeContentKey, getPublishedMeme, rememberPublishedMeme } from "./storage.js";
@@ -762,11 +764,18 @@ import { canonicalSeed } from "../engine/prng.js";
         top_text: String(row.top_text == null ? "" : row.top_text),
         bottom_text: String(row.bottom_text == null ? "" : row.bottom_text),
         meme_id: row.meme_id == null ? "" : String(row.meme_id),
-        msg_type: row.msg_type === "emoji" ? "emoji" : "meme",
+        msg_type: DIRECT_MSG_TYPES.has(row.msg_type) ? row.msg_type : "meme",
         emoji: String(row.emoji == null ? "" : row.emoji),
         reaction_emoji: String(row.reaction_emoji == null ? "" : row.reaction_emoji),
         reply_to_id: row.reply_to_id == null ? null : String(row.reply_to_id),
         is_read: Boolean(row.is_read),
+        ciphertext: String(row.ciphertext == null ? "" : row.ciphertext),
+        iv: String(row.iv == null ? "" : row.iv),
+        crypto_v: row.crypto_v == null || row.crypto_v === ""
+          ? 0
+          : (Number.isFinite(Number(row.crypto_v)) ? Number(row.crypto_v) : 0),
+        sender_key_fp: String(row.sender_key_fp == null ? "" : row.sender_key_fp),
+        recipient_key_fp: String(row.recipient_key_fp == null ? "" : row.recipient_key_fp),
         created_at: typeof row.created_at === "string" ? row.created_at : new Date().toISOString()
       };
     }
@@ -1093,16 +1102,17 @@ import { canonicalSeed } from "../engine/prng.js";
         throw networkUnavailableError();
       }
       const source = payload && typeof payload === "object" ? payload : {};
-      const msgType = source.msg_type === "emoji" ? "emoji" : "meme";
+      const msgType = DIRECT_MSG_TYPES.has(source.msg_type) ? source.msg_type : "meme";
+      const isText = msgType === "text";
       const row = {
         from_uid: myUid,
         to_uid: normalizeUid(source.to_uid),
-        seed: String(source.seed == null ? "" : source.seed),
+        seed: isText ? "" : String(source.seed == null ? "" : source.seed),
         bg_mode: BG_MODES.has(source.bg_mode) ? source.bg_mode : "standard",
         text_mode: TEXT_MODES.has(source.text_mode) ? source.text_mode : "dict",
         text_pos: TEXT_LINES.has(source.text_pos) ? source.text_pos : "both",
-        top_text: String(source.top_text == null ? "" : source.top_text),
-        bottom_text: String(source.bottom_text == null ? "" : source.bottom_text),
+        top_text: isText ? "" : String(source.top_text == null ? "" : source.top_text),
+        bottom_text: isText ? "" : String(source.bottom_text == null ? "" : source.bottom_text),
         msg_type: msgType,
         emoji: msgType === "emoji" ? String(source.emoji == null ? "" : source.emoji).slice(0, 24) : "",
         reaction_emoji: "",
@@ -1111,7 +1121,27 @@ import { canonicalSeed } from "../engine/prng.js";
       if (msgType === "emoji" && !row.emoji) {
         throw new Error("emoji required");
       }
-      if (source.meme_id) {
+      if (isText) {
+        const ciphertext = typeof source.ciphertext === "string" ? source.ciphertext : "";
+        const iv = typeof source.iv === "string" ? source.iv : "";
+        const senderFp = typeof source.sender_key_fp === "string" ? source.sender_key_fp : "";
+        const recipientFp = typeof source.recipient_key_fp === "string" ? source.recipient_key_fp : "";
+        if (!ciphertext || !iv) {
+          throw new Error("ciphertext required");
+        }
+        if (source.crypto_v !== DIRECT_E2EE_VERSION) {
+          throw new Error("crypto version required");
+        }
+        if (!/^[0-9a-f]{16}$/.test(senderFp) || !/^[0-9a-f]{16}$/.test(recipientFp)) {
+          throw new Error("invalid key fingerprint");
+        }
+        row.ciphertext = ciphertext;
+        row.iv = iv;
+        row.crypto_v = DIRECT_E2EE_VERSION;
+        row.sender_key_fp = senderFp;
+        row.recipient_key_fp = recipientFp;
+      }
+      if (source.meme_id && !isText) {
         row.meme_id = String(source.meme_id);
       }
       if (source.reply_to_id) {
@@ -1133,7 +1163,29 @@ import { canonicalSeed } from "../engine/prng.js";
         body: JSON.stringify([row])
       });
       if (!response || !response.ok) {
-        throw new Error("direct share failed");
+        let errorPayload = null;
+        if (response) {
+          try {
+            errorPayload = await response.json();
+          } catch (error) {
+            errorPayload = null;
+          }
+        }
+        const error = new Error("direct share failed");
+        const status = response ? Number(response.status) || 0 : 0;
+        const message = errorPayload && typeof errorPayload === "object"
+          ? String(errorPayload.message || errorPayload.error_description || errorPayload.error || errorPayload.details || errorPayload.hint || "")
+          : "";
+        const code = errorPayload && typeof errorPayload === "object" && errorPayload.code != null
+          ? String(errorPayload.code)
+          : "";
+        const haystack = (message + " " + code).toLowerCase();
+        if (status === 42501 || haystack.indexOf("blocked") !== -1) {
+          error.reason = "blocked";
+        } else if (status === 429 || haystack.indexOf("rate limit") !== -1 || haystack.indexOf("rate_limit") !== -1) {
+          error.reason = "rate_limited";
+        }
+        throw error;
       }
       const result = await response.json().catch(() => null);
       if (Array.isArray(result) && result[0]) {
@@ -1195,13 +1247,13 @@ import { canonicalSeed } from "../engine/prng.js";
       const filter = "(and(from_uid.eq." + mine + ",to_uid.eq." + peer + "),and(from_uid.eq." + peer + ",to_uid.eq." + mine + "))";
       const url = remoteTableUrl("direct_shares") +
         "?select=*&or=" + encodeURIComponent(filter) +
-        "&order=created_at.asc&limit=" + lim;
+        "&order=created_at.desc&limit=" + lim;
       const response = await restFetch(url);
       if (!response || !response.ok) {
         throw new Error("conversation fetch failed");
       }
       const payload = await response.json().catch(() => null);
-      return Array.isArray(payload) ? payload.map(cloneDirectShare).filter(Boolean) : [];
+      return Array.isArray(payload) ? payload.map(cloneDirectShare).filter(Boolean).reverse() : [];
     }
 
     async function fetchUnreadCount(uid) {
@@ -1268,6 +1320,146 @@ import { canonicalSeed } from "../engine/prng.js";
         method: "PATCH",
         headers: restHeaders({ "Prefer": "return=minimal" }),
         body: JSON.stringify({ reaction_emoji: String(emoji == null ? "" : emoji).slice(0, 24) })
+      });
+      return Boolean(response && response.ok);
+    }
+
+    async function upsertUserKey(payload) {
+      await ensureAuthSession().catch(() => {
+      });
+      const source = payload && typeof payload === "object" ? payload : {};
+      const uid = normalizeUid(source.uid);
+      const publicKeySpki = typeof source.public_key_spki === "string" ? source.public_key_spki : "";
+      const keyFp = typeof source.key_fp === "string" ? source.key_fp : "";
+      const algo = String(source.algo == null ? "ECDH-P256" : source.algo);
+      if (!uid || !isSafeUid(uid)) {
+        throw new Error("invalid uid");
+      }
+      if (!publicKeySpki || !/^[0-9a-f]{16}$/.test(keyFp)) {
+        throw new Error("invalid user key");
+      }
+      if (!remoteEnabled()) {
+        throw new Error("user keys require network");
+      }
+      const response = await restFetch(remoteTableUrl("user_keys") + "?on_conflict=uid", {
+        method: "POST",
+        headers: restHeaders({
+          "Prefer": "resolution=merge-duplicates,return=representation"
+        }),
+        body: JSON.stringify([{
+          uid,
+          public_key_spki: publicKeySpki,
+          key_fp: keyFp,
+          algo: algo || "ECDH-P256"
+        }])
+      });
+      if (!response || !response.ok) {
+        throw new Error("user key upsert failed");
+      }
+      const result = await response.json().catch(() => null);
+      if (Array.isArray(result)) {
+        return result[0] || null;
+      }
+      return result || null;
+    }
+
+    async function fetchUserKey(uid) {
+      const target = normalizeUid(uid);
+      if (!target || !isSafeUid(target) || !remoteEnabled()) {
+        return null;
+      }
+      const url = remoteTableUrl("user_keys") +
+        "?select=uid,public_key_spki,key_fp,algo,updated_at" +
+        "&uid=eq." + encodeURIComponent(target) +
+        "&limit=1";
+      const response = await restFetch(url);
+      if (!response || !response.ok) {
+        return null;
+      }
+      const payload = await response.json().catch(() => null);
+      const row = Array.isArray(payload) && payload[0] ? payload[0] : null;
+      if (!row || typeof row !== "object") {
+        return null;
+      }
+      return {
+        uid: String(row.uid == null ? "" : row.uid),
+        public_key_spki: String(row.public_key_spki == null ? "" : row.public_key_spki),
+        key_fp: String(row.key_fp == null ? "" : row.key_fp),
+        algo: String(row.algo == null ? "" : row.algo),
+        updated_at: typeof row.updated_at === "string" ? row.updated_at : ""
+      };
+    }
+
+    function currentBlockUid() {
+      return currentAuthUid() || normalizeUid(getDeviceId());
+    }
+
+    async function fetchBlockedUsers() {
+      await ensureAuthSession().catch(() => {
+      });
+      const myUid = currentBlockUid();
+      if (!myUid || !isSafeUid(myUid) || !remoteEnabled()) {
+        return [];
+      }
+      const url = remoteTableUrl("user_blocks") +
+        "?select=blocked_uid&blocker_uid=eq." + encodeURIComponent(myUid) +
+        "&limit=500";
+      const response = await restFetch(url);
+      if (!response || !response.ok) {
+        throw new Error("blocked users fetch failed");
+      }
+      const payload = await response.json().catch(() => null);
+      if (!Array.isArray(payload)) {
+        return [];
+      }
+      const seen = new Set();
+      const result = [];
+      payload.forEach((row) => {
+        const uid = normalizeUid(row && row.blocked_uid);
+        if (uid && !seen.has(uid)) {
+          seen.add(uid);
+          result.push(uid);
+        }
+      });
+      return result;
+    }
+
+    async function blockUser(peerUid) {
+      await ensureAuthSession().catch(() => {
+      });
+      const myUid = currentBlockUid();
+      const peer = normalizeUid(peerUid);
+      if (!myUid || !peer || !isSafeUid(myUid) || !isSafeUid(peer) || myUid === peer) {
+        throw new Error("invalid uid");
+      }
+      if (!remoteEnabled()) {
+        return false;
+      }
+      const response = await restFetch(remoteTableUrl("user_blocks"), {
+        method: "POST",
+        headers: restHeaders({ "Prefer": "return=minimal" }),
+        body: JSON.stringify([{ blocker_uid: myUid, blocked_uid: peer }])
+      });
+      return Boolean(response && response.ok);
+    }
+
+    async function unblockUser(peerUid) {
+      await ensureAuthSession().catch(() => {
+      });
+      const myUid = currentBlockUid();
+      const peer = normalizeUid(peerUid);
+      if (!myUid || !peer || !isSafeUid(myUid) || !isSafeUid(peer)) {
+        throw new Error("invalid uid");
+      }
+      if (!remoteEnabled()) {
+        return false;
+      }
+      const url = remoteTableUrl("user_blocks") +
+        "?blocker_uid=eq." + encodeURIComponent(myUid) +
+        "&blocked_uid=eq." + encodeURIComponent(peer);
+      const response = await restFetch(url, {
+        method: "DELETE",
+        headers: restHeaders({ "Prefer": "return=minimal" })
       });
       return Boolean(response && response.ok);
     }
@@ -1407,6 +1599,11 @@ import { canonicalSeed } from "../engine/prng.js";
       markDirectShareRead,
       markConversationRead,
       updateDirectShareReaction,
+      upsertUserKey,
+      fetchUserKey,
+      fetchBlockedUsers,
+      blockUser,
+      unblockUser,
       fetchComments,
       postComment,
       toggleCommentLike,

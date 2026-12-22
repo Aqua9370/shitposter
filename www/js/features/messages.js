@@ -2,6 +2,7 @@
 import {
   EMOJI_LIST,
   MESSAGES_HISTORY_LIMIT,
+  DIRECT_TEXT_MAX_CHARS,
   BG_LABELS,
   TEXT_LABELS,
   renderEmojiItem,
@@ -17,6 +18,15 @@ import { saveLikes } from "../core/storage.js";
 import { ensureAuthSession } from "../core/auth.js";
 import { getDeviceId, normalizeUid, isSafeUid, uidValidationMessage } from "../core/identity.js";
 import { backendAdapter, statsCount } from "../core/backend.js";
+import {
+  isE2eeSupported,
+  ensureIdentityKey,
+  fetchPeerKey,
+  encryptTextMessage,
+  decryptTextMessage,
+  getCachedDecrypted,
+  primeDecryptedCache
+} from "../core/e2ee.js";
 import { canonicalSeed, shortSeed } from "../engine/prng.js";
 import { getMemeText, normalizeCaption, isLongTextMode } from "../engine/text.js";
 import { cancelOnlinePhoto } from "../engine/background.js";
@@ -50,10 +60,22 @@ const {
   messagesChatName,
   messagesChatUid,
   messagesChatAddContact,
+  messagesE2eeBadge,
+  messagesChatBlock,
   messagesPage,
   messagesThread,
   messagesEmojiQuick,
   messagesSendMeme,
+  messagesBlockedBanner,
+  messagesUnblockBtn,
+  messagesKeyNotice,
+  messagesReplyBar,
+  messagesReplyBarText,
+  messagesReplyCancel,
+  messagesEmojiToggle,
+  messagesTextInput,
+  messagesTextSend,
+  messagesCharCount,
   directShareUid,
   memePreviewOverlay,
   memePreviewPanel,
@@ -73,6 +95,337 @@ function setUnreadBadge(count) {
   if (messagesTabBadge) {
     messagesTabBadge.textContent = text;
     messagesTabBadge.hidden = value === 0;
+  }
+}
+
+function blockedUidSet() {
+  if (!(state.messagesBlockedUids instanceof Set)) {
+    state.messagesBlockedUids = new Set();
+  }
+  return state.messagesBlockedUids;
+}
+
+function isPeerBlocked(uid) {
+  const value = normalizeUid(uid);
+  return Boolean(value) && blockedUidSet().has(value);
+}
+
+function truncateSnippet(value, max) {
+  const clean = String(value == null ? "" : value).replace(/\s+/g, " ").trim();
+  if (!clean) {
+    return "";
+  }
+  if (clean.length <= max) {
+    return clean;
+  }
+  return clean.slice(0, Math.max(1, max - 1)) + "…";
+}
+
+function replyPreviewText(share) {
+  if (!share) {
+    return "";
+  }
+  if (share.msg_type === "emoji") {
+    return share.emoji || "эмодзи";
+  }
+  if (share.msg_type === "text") {
+    const cached = getCachedDecrypted(share.id);
+    if (cached && cached.ok) {
+      return cached.text;
+    }
+    return "🔒 Зашифрованное сообщение";
+  }
+  const snippet = [share.top_text, share.bottom_text].filter(Boolean).join(" / ");
+  return snippet || "Мем · seed #" + shortSeed(share.seed);
+}
+
+function updateMessagesReplyBar() {
+  if (!messagesReplyBar) {
+    return;
+  }
+  const reply = state.messagesReplyTo;
+  if (!reply || !reply.id) {
+    messagesReplyBar.hidden = true;
+    if (messagesReplyBarText) {
+      messagesReplyBarText.textContent = "";
+    }
+    return;
+  }
+  messagesReplyBar.hidden = false;
+  if (messagesReplyBarText) {
+    const author = resolveDisplayName(reply.from_uid || state.activeMessagesPeer);
+    messagesReplyBarText.textContent = author + ": " + truncateSnippet(replyPreviewText(reply), 80);
+  }
+}
+
+function syncMessagesEmojiDrawer() {
+  const peer = state.activeMessagesPeer;
+  const open = Boolean(state.messagesEmojiDrawerOpen) && Boolean(peer) && !isPeerBlocked(peer);
+  if (messagesEmojiQuick) {
+    messagesEmojiQuick.hidden = !open;
+  }
+  if (messagesEmojiToggle) {
+    messagesEmojiToggle.setAttribute("aria-expanded", String(open));
+  }
+}
+
+function toggleMessagesEmojiDrawer() {
+  if (!state.activeMessagesPeer) {
+    return;
+  }
+  state.messagesEmojiDrawerOpen = !state.messagesEmojiDrawerOpen;
+  syncMessagesEmojiDrawer();
+}
+
+function updateComposerState() {
+  const peer = state.activeMessagesPeer;
+  const hasPeer = Boolean(peer);
+  const blocked = hasPeer && isPeerBlocked(peer);
+  const supported = isE2eeSupported();
+  const status = state.messagesPeerKeyStatus;
+  const keyReady = supported && status === "ready";
+  if (messagesBlockedBanner) {
+    messagesBlockedBanner.hidden = !blocked;
+  }
+  if (messagesUnblockBtn) {
+    messagesUnblockBtn.disabled = !blocked;
+  }
+  if (messagesKeyNotice) {
+    messagesKeyNotice.hidden = !(hasPeer && supported && !blocked && status === "missing");
+  }
+  if (messagesE2eeBadge) {
+    messagesE2eeBadge.hidden = !(hasPeer && keyReady);
+  }
+  if (messagesChatBlock) {
+    messagesChatBlock.textContent = blocked ? "Разблокировать" : "Заблокировать";
+    messagesChatBlock.disabled = !hasPeer;
+    messagesChatBlock.setAttribute("aria-pressed", String(blocked));
+  }
+  const textDisabled = !hasPeer || blocked || !keyReady || Boolean(state.messagesSendBusy);
+  if (messagesTextSend) {
+    messagesTextSend.disabled = textDisabled;
+  }
+  if (messagesEmojiToggle) {
+    messagesEmojiToggle.disabled = !hasPeer || blocked;
+  }
+  if (messagesSendMeme) {
+    messagesSendMeme.disabled = !hasPeer || blocked || Boolean(state.messagesSendBusy);
+  }
+  syncMessagesEmojiDrawer();
+  updateMessagesReplyBar();
+}
+
+function updateMessagesTextInputState() {
+  if (!messagesTextInput) {
+    return;
+  }
+  const value = String(messagesTextInput.value == null ? "" : messagesTextInput.value);
+  if (messagesCharCount) {
+    const length = value.length;
+    messagesCharCount.hidden = length <= 800;
+    messagesCharCount.textContent = length + "/" + DIRECT_TEXT_MAX_CHARS;
+  }
+  messagesTextInput.style.height = "auto";
+  const scrollHeight = Number(messagesTextInput.scrollHeight) || 0;
+  const nextHeight = Math.max(34, Math.min(scrollHeight, 110));
+  messagesTextInput.style.height = nextHeight + "px";
+}
+
+function handleMessagesTextKeydown(event) {
+  if (!event || event.key !== "Enter" || event.shiftKey || event.isComposing) {
+    return;
+  }
+  if (typeof window.matchMedia !== "function" || !window.matchMedia("(min-width: 769px)").matches) {
+    return;
+  }
+  event.preventDefault();
+  void sendTextMessage();
+}
+
+function setReplyTarget(share) {
+  if (!share || !share.id) {
+    return;
+  }
+  state.messagesReplyTo = share;
+  updateMessagesReplyBar();
+  if (messagesTextInput) {
+    try {
+      messagesTextInput.focus();
+    } catch (error) {
+    }
+  }
+}
+
+function clearMessagesReply() {
+  state.messagesReplyTo = null;
+  updateMessagesReplyBar();
+}
+
+function directSendErrorMessage(error, fallback) {
+  const reason = error && error.reason ? String(error.reason) : "";
+  if (reason === "rate_limited") {
+    return "Слишком часто, попробуйте позже";
+  }
+  if (reason === "blocked") {
+    return "Вы заблокированы этим пользователем";
+  }
+  return fallback;
+}
+
+function scrollToMessageById(messageId) {
+  const targetId = String(messageId == null ? "" : messageId);
+  if (!messagesThread || !targetId) {
+    return;
+  }
+  const nodes = messagesThread.querySelectorAll("[data-msg-id]");
+  let target = null;
+  for (let index = 0; index < nodes.length; index += 1) {
+    if (nodes[index].dataset && nodes[index].dataset.msgId === targetId) {
+      target = nodes[index];
+      break;
+    }
+  }
+  if (!target) {
+    return;
+  }
+  try {
+    if (typeof target.scrollIntoView === "function") {
+      target.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  } catch (error) {
+    try {
+      target.scrollIntoView();
+    } catch (innerError) {
+    }
+  }
+  target.classList.add("highlighted");
+  window.setTimeout(() => {
+    target.classList.remove("highlighted");
+  }, 1200);
+}
+
+let messagesPeerKeyRequestId = 0;
+
+async function refreshPeerKeyStatus(peerUid) {
+  const peer = normalizeUid(peerUid);
+  const token = messagesPeerKeyRequestId += 1;
+  if (!peer || peer !== state.activeMessagesPeer) {
+    return null;
+  }
+  if (!isE2eeSupported()) {
+    state.messagesPeerKeyStatus = "unsupported";
+    updateComposerState();
+    return null;
+  }
+  state.messagesPeerKeyStatus = "checking";
+  updateComposerState();
+  let peerKey = null;
+  try {
+    peerKey = await fetchPeerKey(peer, backendAdapter, false);
+  } catch (error) {
+    peerKey = null;
+  }
+  if (token !== messagesPeerKeyRequestId || peer !== state.activeMessagesPeer) {
+    return null;
+  }
+  state.messagesPeerKeyStatus = peerKey ? "ready" : "missing";
+  updateComposerState();
+  return peerKey;
+}
+
+async function decryptThreadMessages(peerUid, token) {
+  if (!isE2eeSupported()) {
+    return false;
+  }
+  const myUid = getDeviceId();
+  const pending = state.messagesThreadRows.filter((share) =>
+    share && share.msg_type === "text" && share.id && !getCachedDecrypted(share.id)
+  );
+  if (pending.length === 0) {
+    return false;
+  }
+  await Promise.all(pending.map((share) =>
+    decryptTextMessage({ share, myUid, backendAdapter }).catch(() => null)
+  ));
+  if (token !== state.messagesThreadRequestId || state.activeMessagesPeer !== peerUid) {
+    return false;
+  }
+  renderMessagesThread();
+  return true;
+}
+
+async function decryptOverviewPreviews(token) {
+  if (!isE2eeSupported()) {
+    return;
+  }
+  const myUid = getDeviceId();
+  const pending = state.messagesOverviewPeers
+    .map((peer) => (peer && peer.last ? peer.last : null))
+    .filter((share) =>
+      share && share.msg_type === "text" && share.id && !getCachedDecrypted(share.id)
+    );
+  if (pending.length === 0) {
+    return;
+  }
+  await Promise.all(pending.map((share) =>
+    decryptTextMessage({ share, myUid, backendAdapter }).catch(() => null)
+  ));
+  if (token !== state.messagesOverviewRequestId) {
+    return;
+  }
+  renderMessagesContacts();
+}
+
+async function silentRefreshThread(peerUid) {
+  const peer = normalizeUid(peerUid);
+  if (!peer || peer !== state.activeMessagesPeer || state.messagesThreadLoading || state.messagesSendBusy) {
+    return;
+  }
+  const token = state.messagesThreadRequestId;
+  const myUid = getDeviceId();
+  try {
+    await ensureAuthSession().catch(() => {
+    });
+    const rows = await backendAdapter.fetchConversation(myUid, peer, MESSAGES_HISTORY_LIMIT);
+    if (token !== state.messagesThreadRequestId || state.activeMessagesPeer !== peer ||
+      state.messagesThreadLoading || state.messagesSendBusy) {
+      return;
+    }
+    const nextRows = Array.isArray(rows) ? rows : [];
+    const currentIds = state.messagesThreadRows
+      .map((share) => String(share && share.id ? share.id : ""))
+      .join("|");
+    const nextIds = nextRows
+      .map((share) => String(share && share.id ? share.id : ""))
+      .join("|");
+    if (currentIds === nextIds) {
+      return;
+    }
+    state.messagesThreadRows = nextRows;
+    renderMessagesThread();
+    await decryptThreadMessages(peer, token);
+    if (token !== state.messagesThreadRequestId || state.activeMessagesPeer !== peer) {
+      return;
+    }
+    const unreadRows = state.messagesThreadRows.filter((share) => share.to_uid === myUid && !share.is_read);
+    if (unreadRows.length > 0) {
+      backendAdapter.markConversationRead(peer).then((ok) => {
+        if (!ok || token !== state.messagesThreadRequestId) {
+          return;
+        }
+        unreadRows.forEach((share) => {
+          share.is_read = true;
+        });
+        const entry = messagesPeerEntry(peer);
+        if (entry) {
+          entry.unread = 0;
+          renderMessagesContacts();
+        }
+        refreshInboxBadge();
+      }).catch(() => {
+      });
+    }
+  } catch (error) {
   }
 }
 
@@ -96,8 +449,13 @@ function startUnreadPolling() {
   state.unreadTimer = window.setInterval(() => {
     if (!document.hidden) {
       refreshInboxBadge();
-      if (state.activeTab === "messages" && !state.messagesOverviewLoading) {
-        loadMessagesOverview(true);
+      if (state.activeTab === "messages") {
+        if (!state.messagesOverviewLoading) {
+          loadMessagesOverview(true);
+        }
+        if (state.activeMessagesPeer && !state.messagesThreadLoading && !state.messagesSendBusy) {
+          void silentRefreshThread(state.activeMessagesPeer);
+        }
       }
     }
   }, 30000);
@@ -115,6 +473,16 @@ function describeDirectShare(share, viewerUid) {
   const prefix = share.from_uid === viewerUid ? "Вы: " : "";
   if (share.msg_type === "emoji") {
     return prefix + (share.emoji || "эмодзи");
+  }
+  if (share.msg_type === "text") {
+    const cached = getCachedDecrypted(share.id);
+    if (cached && cached.ok) {
+      return prefix + cached.text;
+    }
+    if (cached && (cached.reason === "key_mismatch" || cached.reason === "peer_key_mismatch")) {
+      return prefix + "🔒 Сообщение для старого ключа";
+    }
+    return prefix + "🔒 Зашифрованное сообщение";
   }
   const snippet = [share.top_text, share.bottom_text].filter(Boolean).join(" / ");
   if (snippet) {
@@ -184,9 +552,11 @@ function renderMessagesContacts() {
   }
 
   state.messagesOverviewPeers.forEach((peer) => {
+    const blocked = isPeerBlocked(peer.uid);
     const item = document.createElement("div");
     item.className = "messages-contact-item" +
       (peer.unread > 0 ? " unread" : "") +
+      (blocked ? " blocked" : "") +
       (peer.uid === state.activeMessagesPeer ? " active" : "");
     item.setAttribute("role", "button");
     item.tabIndex = 0;
@@ -219,6 +589,13 @@ function renderMessagesContacts() {
 
     top.appendChild(avatar);
     top.appendChild(meta);
+
+    if (blocked) {
+      const blockedTag = document.createElement("span");
+      blockedTag.className = "messages-blocked-tag";
+      blockedTag.textContent = "Заблокирован";
+      top.appendChild(blockedTag);
+    }
 
     if (peer.unread > 0) {
       const badge = document.createElement("span");
@@ -286,12 +663,14 @@ function updateMessagesChatHeader() {
     messagesChatPanel.hidden = !hasPeer;
   }
   if (!hasPeer) {
+    updateComposerState();
     return;
   }
   messagesChatName.textContent = resolveDisplayName(peer.uid);
   messagesChatUid.textContent = peer.uid;
   const known = Boolean(getContact(peer.uid));
   messagesChatAddContact.hidden = known;
+  updateComposerState();
 }
 
 function renderMessagesThread() {
@@ -378,21 +757,46 @@ function createMessageNode(share) {
   const outgoing = share.from_uid === myUid;
   const row = document.createElement("div");
   row.className = "messages-msg-row" + (outgoing ? " outgoing" : "");
+  row.dataset.msgId = share.id == null ? "" : String(share.id);
 
   const bubble = document.createElement("div");
   bubble.className = "messages-bubble";
 
   if (share.reply_to_id) {
-    const note = document.createElement("span");
+    const replied = state.messagesThreadRows.find((item) => item && item.id === share.reply_to_id) || null;
+    const note = document.createElement("button");
+    note.type = "button";
     note.className = "messages-reply-note";
-    const replied = state.messagesThreadRows.find((item) => item.id === share.reply_to_id);
-    note.textContent = replied && replied.msg_type !== "emoji"
-      ? "Ответ на мем: " + ([replied.top_text, replied.bottom_text].filter(Boolean).join(" / ") || "seed #" + shortSeed(replied.seed))
-      : "Ответ на мем";
+    const author = document.createElement("span");
+    author.className = "messages-reply-note-author";
+    author.textContent = replied ? resolveDisplayName(replied.from_uid) : "Сообщение";
+    const snippet = document.createElement("span");
+    snippet.className = "messages-reply-note-text";
+    snippet.textContent = replied ? truncateSnippet(replyPreviewText(replied), 80) : "Ответ на сообщение";
+    note.appendChild(author);
+    note.appendChild(snippet);
+    note.addEventListener("click", (event) => {
+      event.preventDefault();
+      scrollToMessageById(share.reply_to_id);
+    });
     bubble.appendChild(note);
   }
 
-  if (share.msg_type === "emoji") {
+  if (share.msg_type === "text") {
+    const body = document.createElement("div");
+    body.className = "messages-text-body";
+    const cached = getCachedDecrypted(share.id);
+    if (cached && cached.ok) {
+      body.textContent = cached.text;
+    } else if (cached) {
+      body.className = "messages-text-body messages-text-locked";
+      body.textContent = "🔒 Не удалось расшифровать (сообщение для старого ключа)";
+    } else {
+      body.className = "messages-text-body messages-text-locked";
+      body.textContent = "🔒 Расшифровка…";
+    }
+    bubble.appendChild(body);
+  } else if (share.msg_type === "emoji") {
     const emoji = document.createElement("div");
     emoji.className = "messages-emoji-body";
     emoji.textContent = share.emoji || "🙂";
@@ -470,7 +874,25 @@ function createMessageNode(share) {
     bubble.appendChild(card);
   }
 
-  row.appendChild(bubble);
+  const line = document.createElement("div");
+  line.className = "messages-msg-line";
+  line.appendChild(bubble);
+  if (share.id) {
+    const replyButton = document.createElement("button");
+    replyButton.type = "button";
+    replyButton.className = "messages-reply-btn" +
+      (state.messagesReplyTo && state.messagesReplyTo.id === share.id ? " active" : "");
+    replyButton.textContent = "↩";
+    replyButton.title = "Ответить";
+    replyButton.setAttribute("aria-label", "Ответить на сообщение");
+    replyButton.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setReplyTarget(share);
+    });
+    line.appendChild(replyButton);
+  }
+  row.appendChild(line);
   const time = document.createElement("span");
   time.className = "messages-msg-time";
   time.textContent = formatWhen(share.created_at);
@@ -617,6 +1039,7 @@ async function loadMessagesOverview(force) {
     renderMessagesContacts();
     updateMessagesChatHeader();
     setUnreadBadge(messagesUnreadTotal());
+    void decryptOverviewPreviews(token);
   } catch (error) {
     if (token !== state.messagesOverviewRequestId) {
       return;
@@ -632,13 +1055,37 @@ async function openMessagesPage() {
   if (messagesMyUid) {
     messagesMyUid.value = getDeviceId();
   }
+  const myUid = getDeviceId();
   renderMessagesEmojiQuick();
   renderMessagesContacts();
   updateMessagesChatHeader();
+  const keyTask = isE2eeSupported() && myUid
+    ? ensureIdentityKey(myUid, backendAdapter).catch(() => null)
+    : Promise.resolve(null);
+  const blockedTask = backendAdapter.fetchBlockedUsers()
+    .then((list) => {
+      const next = new Set();
+      if (Array.isArray(list)) {
+        list.forEach((uid) => {
+          const value = normalizeUid(uid);
+          if (value) {
+            next.add(value);
+          }
+        });
+      }
+      state.messagesBlockedUids = next;
+      renderMessagesContacts();
+      updateMessagesChatHeader();
+      updateComposerState();
+      return list;
+    })
+    .catch(() => []);
   loadMessagesOverview(true);
   if (state.activeMessagesPeer) {
     loadMessagesThread(state.activeMessagesPeer);
   }
+  await Promise.allSettled([keyTask, blockedTask]);
+  updateComposerState();
 }
 
 let chatHistoryPushed = false;
@@ -653,6 +1100,9 @@ function showMessagesList(options) {
   state.activeMessagesPeer = "";
   state.messagesOpenReactionFor = "";
   state.messagesReactionSelection = "";
+  state.messagesReplyTo = null;
+  state.messagesEmojiDrawerOpen = false;
+  state.messagesPeerKeyStatus = "unknown";
   updateMessagesChatHeader();
   renderMessagesContacts();
   if (chatHistoryPushed) {
@@ -686,6 +1136,10 @@ async function loadMessagesThread(peerUid) {
     state.messagesThreadLoading = false;
     renderMessagesThread();
     scrollMessagesToBottom();
+    await decryptThreadMessages(peer, token);
+    if (token !== state.messagesThreadRequestId || state.activeMessagesPeer !== peer) {
+      return;
+    }
 
     const unreadRows = state.messagesThreadRows.filter((share) => share.to_uid === myUid && !share.is_read);
     if (unreadRows.length > 0) {
@@ -724,8 +1178,13 @@ function selectMessagesPeer(uid) {
   messagesPage.classList.add("chat-open");
   state.messagesOpenReactionFor = "";
   state.messagesReactionSelection = "";
+  state.messagesReplyTo = null;
+  state.messagesEmojiDrawerOpen = false;
+  state.messagesPeerKeyStatus = isE2eeSupported() ? "checking" : "unsupported";
   renderMessagesContacts();
   updateMessagesChatHeader();
+  updateComposerState();
+  void refreshPeerKeyStatus(peer);
   loadMessagesThread(peer);
   if (!isNativePlatform() && isMobileChatLayout() && !chatHistoryPushed) {
     chatHistoryPushed = pushHistoryLayer("messagesChat");
@@ -734,30 +1193,40 @@ function selectMessagesPeer(uid) {
 
 async function sendEmojiMessage(char) {
   const emoji = String(char == null ? "" : char);
-  if (!emoji || !state.activeMessagesPeer || state.messagesSendBusy) {
+  const peer = state.activeMessagesPeer;
+  if (!emoji || !peer || state.messagesSendBusy) {
     return;
   }
-  const peer = state.activeMessagesPeer;
+  if (isPeerBlocked(peer)) {
+    showToast("Вы заблокировали этого пользователя");
+    return;
+  }
+  const replyId = state.messagesReplyTo && state.messagesReplyTo.id ? String(state.messagesReplyTo.id) : null;
   state.messagesSendBusy = true;
+  updateComposerState();
   try {
     const created = await backendAdapter.postDirectShare({
       from_uid: getDeviceId(),
       to_uid: peer,
       msg_type: "emoji",
-      emoji
+      emoji,
+      reply_to_id: replyId || null
     });
     if (!created) {
       throw new Error("empty response");
     }
     state.messagesThreadRows.push(created);
+    state.messagesReplyTo = null;
+    updateMessagesReplyBar();
     renderMessagesThread();
     scrollMessagesToBottom();
     updateOverviewAfterSent(created, peer);
     showToast("Эмодзи отправлено");
   } catch (error) {
-    showToast("Не удалось отправить эмодзи");
+    showToast(directSendErrorMessage(error, "Не удалось отправить эмодзи"));
   } finally {
     state.messagesSendBusy = false;
+    updateComposerState();
   }
 }
 
@@ -796,7 +1265,12 @@ function currentMemeSharePayload() {
 }
 
 async function sendCurrentMemeFromMessages() {
-  if (!state.activeMessagesPeer || state.messagesSendBusy) {
+  const peer = state.activeMessagesPeer;
+  if (!peer || state.messagesSendBusy) {
+    return;
+  }
+  if (isPeerBlocked(peer)) {
+    showToast("Вы заблокировали этого пользователя");
     return;
   }
   const payload = currentMemeSharePayload();
@@ -804,28 +1278,113 @@ async function sendCurrentMemeFromMessages() {
     showToast("Нет активного мема в генераторе");
     return;
   }
-  const peer = state.activeMessagesPeer;
+  const replyId = state.messagesReplyTo && state.messagesReplyTo.id ? String(state.messagesReplyTo.id) : null;
   state.messagesSendBusy = true;
-  messagesSendMeme.disabled = true;
+  updateComposerState();
   try {
     const created = await backendAdapter.postDirectShare(Object.assign({
       from_uid: getDeviceId(),
       to_uid: peer,
-      msg_type: "meme"
+      msg_type: "meme",
+      reply_to_id: replyId || null
     }, payload));
     if (!created) {
       throw new Error("empty response");
     }
     state.messagesThreadRows.push(created);
+    state.messagesReplyTo = null;
+    updateMessagesReplyBar();
     renderMessagesThread();
     scrollMessagesToBottom();
     updateOverviewAfterSent(created, peer);
     showToast("Мем отправлен");
   } catch (error) {
-    showToast("Не удалось отправить мем");
+    showToast(directSendErrorMessage(error, "Не удалось отправить мем"));
   } finally {
     state.messagesSendBusy = false;
-    messagesSendMeme.disabled = false;
+    updateComposerState();
+  }
+}
+
+async function sendTextMessage() {
+  const peer = state.activeMessagesPeer;
+  if (!peer || state.messagesSendBusy) {
+    return;
+  }
+  const raw = messagesTextInput ? String(messagesTextInput.value == null ? "" : messagesTextInput.value) : "";
+  if (raw.trim() === "") {
+    return;
+  }
+  if (raw.length > DIRECT_TEXT_MAX_CHARS) {
+    showToast("Сообщение длиннее " + DIRECT_TEXT_MAX_CHARS + " символов");
+    return;
+  }
+  if (isPeerBlocked(peer)) {
+    showToast("Вы заблокировали этого пользователя");
+    return;
+  }
+  if (!isE2eeSupported()) {
+    showToast("Шифрование недоступно в этом браузере");
+    return;
+  }
+  const myUid = getDeviceId();
+  let peerKey = null;
+  try {
+    peerKey = await fetchPeerKey(peer, backendAdapter, false);
+  } catch (error) {
+    peerKey = null;
+  }
+  if (!peerKey) {
+    state.messagesPeerKeyStatus = "missing";
+    updateComposerState();
+    showToast("Собеседник ещё не активировал шифрование");
+    return;
+  }
+  if (state.activeMessagesPeer !== peer) {
+    return;
+  }
+  state.messagesPeerKeyStatus = "ready";
+  state.messagesSendBusy = true;
+  updateComposerState();
+  const replyId = state.messagesReplyTo && state.messagesReplyTo.id ? String(state.messagesReplyTo.id) : null;
+  try {
+    const encrypted = await encryptTextMessage({
+      fromUid: myUid,
+      toUid: peer,
+      plaintext: raw,
+      peerKey,
+      backendAdapter
+    });
+    const created = await backendAdapter.postDirectShare(Object.assign({
+      from_uid: myUid,
+      to_uid: peer,
+      msg_type: "text",
+      reply_to_id: replyId || null
+    }, encrypted));
+    if (!created) {
+      throw new Error("empty response");
+    }
+    primeDecryptedCache(created.id, raw);
+    state.messagesThreadRows.push(created);
+    state.messagesReplyTo = null;
+    updateMessagesReplyBar();
+    if (messagesTextInput) {
+      messagesTextInput.value = "";
+    }
+    updateMessagesTextInputState();
+    renderMessagesThread();
+    scrollMessagesToBottom();
+    updateOverviewAfterSent(created, peer);
+    showToast("Сообщение отправлено");
+  } catch (error) {
+    if (messagesTextInput) {
+      messagesTextInput.value = raw;
+    }
+    updateMessagesTextInputState();
+    showToast(directSendErrorMessage(error, "Не удалось отправить сообщение. Проверьте сеть"));
+  } finally {
+    state.messagesSendBusy = false;
+    updateComposerState();
   }
 }
 
@@ -833,11 +1392,15 @@ async function sendEmojiReply(share, char) {
   if (!share || !state.activeMessagesPeer || state.messagesSendBusy) {
     return;
   }
+  const peer = state.activeMessagesPeer;
+  if (isPeerBlocked(peer)) {
+    showToast("Вы заблокировали этого пользователя");
+    return;
+  }
   const emoji = String(char == null ? "" : char);
   if (!emoji) {
     return;
   }
-  const peer = state.activeMessagesPeer;
   state.messagesSendBusy = true;
   renderMessagesThread();
   try {
@@ -859,10 +1422,47 @@ async function sendEmojiReply(share, char) {
     updateOverviewAfterSent(created, peer);
     showToast("Эмодзи-ответ отправлен");
   } catch (error) {
-    showToast("Не удалось отправить ответ");
+    showToast(directSendErrorMessage(error, "Не удалось отправить ответ"));
   } finally {
     state.messagesSendBusy = false;
+    updateComposerState();
     renderMessagesThread();
+  }
+}
+
+async function toggleBlockActivePeer() {
+  const peer = state.activeMessagesPeer;
+  if (!peer) {
+    return;
+  }
+  const blocked = isPeerBlocked(peer);
+  if (!blocked) {
+    const confirmed = window.confirm(
+      "Заблокировать пользователя «" + resolveDisplayName(peer) + "»? Он не сможет отправлять вам сообщения."
+    );
+    if (!confirmed) {
+      return;
+    }
+  }
+  try {
+    const ok = blocked
+      ? await backendAdapter.unblockUser(peer)
+      : await backendAdapter.blockUser(peer);
+    if (!ok) {
+      throw new Error("block action failed");
+    }
+    const set = blockedUidSet();
+    if (blocked) {
+      set.delete(peer);
+    } else {
+      set.add(peer);
+    }
+    renderMessagesContacts();
+    updateMessagesChatHeader();
+    updateComposerState();
+    showToast(blocked ? "Пользователь разблокирован" : "Пользователь заблокирован");
+  } catch (error) {
+    showToast(blocked ? "Не удалось разблокировать" : "Не удалось заблокировать");
   }
 }
 
@@ -1291,7 +1891,16 @@ export {
   renderMessagesEmojiQuick,
   sendEmojiMessage,
   sendCurrentMemeFromMessages,
+  sendTextMessage,
   sendEmojiReply,
+  setReplyTarget,
+  clearMessagesReply,
+  toggleBlockActivePeer,
+  toggleMessagesEmojiDrawer,
+  updateMessagesTextInputState,
+  handleMessagesTextKeydown,
+  refreshPeerKeyStatus,
+  describeDirectShare,
   setMessagesReaction,
   toggleMessagesReactionPicker,
   openMemeFromMessage,

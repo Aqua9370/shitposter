@@ -6,11 +6,11 @@
 - Android: Capacitor 7 (`capacitor.config.json`, `allowMixedContent:false`, `allowBackup=false`, `usesCleartextTraffic=false`); плагины только `window.Capacitor?.Plugins` (`StatusBar`, `Filesystem`, `Share`, `App`), JS-импортов `@capacitor/*` нет.
 - CI `.github/workflows/build-apk.yml`: push `main`/`workflow_dispatch`; с `RELEASE_KEYSTORE_BASE64` — release (`assembleRelease -PversionCode=${{ github.run_number }}`, `babel-memes-release-apk`), иначе debug (`babel-memes-debug-apk`).
 
-## Модули `www/` (26 JS + 4 CSS)
+## Модули `www/` (27 JS + 4 CSS)
 
 | Путь | Ответственность |
 |---|---|
-| `js/config.js` | Константы, режимы, Supabase, storage |
+| `js/config.js` | Константы, режимы, Supabase, storage, лимиты/E2EE-константы |
 | `js/state.js` | Общий мутабельный `state` |
 | `js/dom.js` | DOM-кэш, тосты, копирование |
 | `js/main.js` | `init`, `uiActions`, ввод, диалоги, `backButton`, hash, IO |
@@ -18,7 +18,8 @@
 | `js/core/identity.js` | UUID/UID, `getDeviceId`, `makeShortId` |
 | `js/core/hash.js` | `#seed=&bg=&text=`, `#m=<id>` |
 | `js/core/auth.js` | Anonymous Auth, `babel_supa_session` |
-| `js/core/backend.js` | `backendAdapter`: REST/RPC, статистика, публикации, community, ЛС, комменты |
+| `js/core/backend.js` | `backendAdapter`: REST/RPC, статистика, публикации, community, ЛС, комменты, ключи/блокировки |
+| `js/core/e2ee.js` | E2EE-текст: ECDH P-256 + AES-GCM-256 (Web Crypto), IndexedDB `babelE2eeDb`, кэши ключей/расшифровки |
 | `js/engine/prng.js` | `xmur3`/`mulberry32`, seed |
 | `js/engine/background.js` | `standard`/`collage`/`online` |
 | `js/engine/text.js` | Текст/пары, caption draw |
@@ -33,7 +34,7 @@
 | `js/features/community.js` | «Находки», публикация, фильтры |
 | `js/features/comments.js` | Комменты/ответы, лайки |
 | `js/features/contacts.js` | Контакты (`babel_contacts`) |
-| `js/features/messages.js` | «Сообщения» (`direct_shares`), превью |
+| `js/features/messages.js` | «Сообщения» (`direct_shares`), E2EE-текст, ответы цитатой, блокировка, превью |
 | `js/features/stats.js` | Статистика, ник |
 | `js/features/nativeShare.js` | StatusBar, сохранение/шаринг |
 | `css/base.css` | Тема, лейаут |
@@ -57,3 +58,4 @@
 - `babylon.likes.v1` — canonical seed; `babylon.likeMeta.v1` — `seed → snapshot` для `onlyLiked` (+`captions`/`longText` custom); `babel_supa_session` — сессия; `babylon.deviceId.v1` — UUID v4 (fallback).
 - `babylon.publishedMemes.v1` — `memeContentKey → {id, shortId}` (≤500); `babylon.statsPending.v1` — дельты `{gen,like,dl,share,cats}`; `babel_contacts` — `{uid, name}` (≤200).
 - IndexedDB `babylonMemeDb` v1: store `kv`, ключ `dictionary` = `{lines, encoding}`.
+- IndexedDB `babelE2eeDb` v1: store `keys`, ключ `identity:<uid>` = `{privateKey (CryptoKey, non-extractable), publicKeySpki, keyFp, algo}` (отдельно от `babylonMemeDb`; в `localStorage` ключи/plaintext не пишутся; `peerKeyCache` TTL 3 мин, `derivedKeyCache`, `decryptedCache` — только память).

@@ -24,10 +24,22 @@ import { state } from "./state.js";
   const messagesChatName = document.getElementById("messagesChatName");
   const messagesChatUid = document.getElementById("messagesChatUid");
   const messagesChatAddContact = document.getElementById("messagesChatAddContact");
+  const messagesE2eeBadge = document.getElementById("messagesE2eeBadge");
+  const messagesChatBlock = document.getElementById("messagesChatBlock");
   const messagesBack = document.getElementById("messagesBack");
   const messagesThread = document.getElementById("messagesThread");
   const messagesEmojiQuick = document.getElementById("messagesEmojiQuick");
   const messagesSendMeme = document.getElementById("messagesSendMeme");
+  const messagesBlockedBanner = document.getElementById("messagesBlockedBanner");
+  const messagesUnblockBtn = document.getElementById("messagesUnblockBtn");
+  const messagesKeyNotice = document.getElementById("messagesKeyNotice");
+  const messagesReplyBar = document.getElementById("messagesReplyBar");
+  const messagesReplyBarText = document.getElementById("messagesReplyBarText");
+  const messagesReplyCancel = document.getElementById("messagesReplyCancel");
+  const messagesEmojiToggle = document.getElementById("messagesEmojiToggle");
+  const messagesTextInput = document.getElementById("messagesTextInput");
+  const messagesTextSend = document.getElementById("messagesTextSend");
+  const messagesCharCount = document.getElementById("messagesCharCount");
   const communityFilters = document.getElementById("communityFilters");
   const communitySortButtons = Array.from(document.querySelectorAll("[data-community-sort]"));
   const communityPeriodButtons = Array.from(document.querySelectorAll("[data-community-period]"));
@@ -163,10 +175,22 @@ export const dom = {
   messagesChatName,
   messagesChatUid,
   messagesChatAddContact,
+  messagesE2eeBadge,
+  messagesChatBlock,
   messagesBack,
   messagesThread,
   messagesEmojiQuick,
   messagesSendMeme,
+  messagesBlockedBanner,
+  messagesUnblockBtn,
+  messagesKeyNotice,
+  messagesReplyBar,
+  messagesReplyBarText,
+  messagesReplyCancel,
+  messagesEmojiToggle,
+  messagesTextInput,
+  messagesTextSend,
+  messagesCharCount,
   communityFilters,
   communitySortButtons,
   communityPeriodButtons,

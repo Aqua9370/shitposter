@@ -83,6 +83,12 @@ import {
   submitMessagesContact,
   addMessagesContact,
   sendCurrentMemeFromMessages,
+  sendTextMessage,
+  clearMessagesReply,
+  toggleBlockActivePeer,
+  toggleMessagesEmojiDrawer,
+  updateMessagesTextInputState,
+  handleMessagesTextKeydown,
   copyMyUidValue,
   shareMyUidValue,
   closeMemePreview,
@@ -132,10 +138,21 @@ const {
   messagesChatName,
   messagesChatUid,
   messagesChatAddContact,
+  messagesChatBlock,
   messagesBack,
   messagesThread,
   messagesEmojiQuick,
   messagesSendMeme,
+  messagesBlockedBanner,
+  messagesUnblockBtn,
+  messagesKeyNotice,
+  messagesReplyBar,
+  messagesReplyBarText,
+  messagesReplyCancel,
+  messagesEmojiToggle,
+  messagesTextInput,
+  messagesTextSend,
+  messagesCharCount,
   communityFilters,
   communitySortButtons,
   communityPeriodButtons,
@@ -603,6 +620,19 @@ const {
       }
     });
     messagesSendMeme.addEventListener("click", sendCurrentMemeFromMessages);
+    messagesEmojiToggle.addEventListener("click", toggleMessagesEmojiDrawer);
+    messagesTextInput.addEventListener("input", updateMessagesTextInputState);
+    messagesTextInput.addEventListener("keydown", handleMessagesTextKeydown);
+    messagesTextSend.addEventListener("click", () => {
+      void sendTextMessage();
+    });
+    messagesReplyCancel.addEventListener("click", clearMessagesReply);
+    messagesChatBlock.addEventListener("click", () => {
+      void toggleBlockActivePeer();
+    });
+    messagesUnblockBtn.addEventListener("click", () => {
+      void toggleBlockActivePeer();
+    });
     messagesBack.addEventListener("click", () => showMessagesList());
 
     directShareContact.addEventListener("change", () => {
@@ -806,6 +836,10 @@ const {
       }
       if (state.activeTab === "messages") {
         if (event.key === "Escape") {
+          if (state.messagesReplyTo) {
+            clearMessagesReply();
+            return;
+          }
           showMessagesList();
         }
         return;

@@ -169,12 +169,31 @@
             <strong id="messagesChatName">Контакт</strong>
             <span id="messagesChatUid"></span>
           </div>
+          <span class="messages-e2ee-badge" id="messagesE2eeBadge" hidden>🔒 E2EE</span>
+          <button type="button" class="messages-block-btn" id="messagesChatBlock">Заблокировать</button>
           <button type="button" class="messages-add-contact" id="messagesChatAddContact" hidden>+ В контакты</button>
         </header>
         <div class="messages-thread" id="messagesThread" aria-live="polite"></div>
         <div class="messages-composer">
-          <div class="messages-emoji-quick" id="messagesEmojiQuick" aria-label="Быстрая отправка эмодзи"></div>
-          <button type="button" class="messages-send-meme" id="messagesSendMeme">Отправить текущий мем из генератора</button>
+          <div class="messages-blocked-banner" id="messagesBlockedBanner" hidden>
+            <span>Вы заблокировали этого пользователя</span>
+            <button type="button" id="messagesUnblockBtn">Разблокировать</button>
+          </div>
+          <div class="messages-key-notice" id="messagesKeyNotice" hidden>Собеседник ещё не активировал шифрование — пока доступны мемы и эмодзи</div>
+          <div class="messages-reply-bar" id="messagesReplyBar" hidden>
+            <span class="messages-reply-bar-text" id="messagesReplyBarText"></span>
+            <button type="button" class="messages-reply-cancel" id="messagesReplyCancel" aria-label="Отменить ответ">✕</button>
+          </div>
+          <div class="messages-emoji-quick" id="messagesEmojiQuick" aria-label="Быстрая отправка эмодзи" hidden></div>
+          <div class="messages-input-row">
+            <button type="button" class="messages-emoji-toggle" id="messagesEmojiToggle" aria-expanded="false" aria-controls="messagesEmojiQuick" aria-label="Показать эмодзи">😀</button>
+            <button type="button" class="messages-send-meme" id="messagesSendMeme">Мем</button>
+            <div class="messages-text-wrap">
+              <textarea id="messagesTextInput" maxlength="1000" rows="1" placeholder="Сообщение…" aria-label="Текст сообщения"></textarea>
+              <span class="messages-char-count" id="messagesCharCount" hidden></span>
+            </div>
+            <button type="button" class="messages-text-send" id="messagesTextSend" aria-label="Отправить сообщение">➤</button>
+          </div>
         </div>
       </div>
     </section>

@@ -16,8 +16,17 @@ SQL-миграций, схемы, RLS и триггеров в репозито�
 | `memes` | `id`, `device_id`, `seed`, `bg_mode`, `text_mode`, `top_text`, `bottom_text`, `caption`, `likes`, `views`, `comments_count`, `created_at` | `GET` список/период, pre-check дубля, `POST [row]` (`return=representation`), `PATCH ?id=` только `{likes,views,comments_count}`, `GET ?id=` |
 | `comments` | `id`, `meme_id`, `device_id`, `text` (≤500), `parent_id`, `likes_count`, `created_at` | `GET` по `meme_id`, `POST [row]` |
 | `comment_likes` | `comment_id`, `device_id` | `GET` своих для `likedByMe`; только RPC |
-| `direct_shares` | `id`, `from_uid`, `to_uid`, `seed`, `bg_mode`, `text_mode`, `text_pos`, `top_text`, `bottom_text`, `meme_id`, `msg_type` (`meme`\|`emoji`), `emoji` (≤24), `reaction_emoji` (≤24), `reply_to_id`, `is_read`, `created_at` | `POST [row]`; `GET` inbox/sent/conversation/unread; `PATCH` `is_read`/`reaction_emoji`; UID через `isSafeUid` |
+| `direct_shares` | `id`, `from_uid`, `to_uid`, `seed`, `bg_mode`, `text_mode`, `text_pos`, `top_text`, `bottom_text`, `meme_id`, `msg_type` (`meme`\|`emoji`\|`text`), `emoji` (≤24), `reaction_emoji` (≤24), `reply_to_id`, `is_read`, `ciphertext`, `iv`, `crypto_v`, `sender_key_fp`, `recipient_key_fp`, `created_at` | `POST [row]`; для `text` только `ciphertext`/`iv`/`crypto_v=1`/hex-`*_key_fp`, пустые `seed`/`top_text`/`bottom_text`/`emoji`; ошибки `42501`/`blocked` → `error.reason="blocked"`, `429`/`rate limit` → `"rate_limited"`; `GET` inbox/sent/conversation (последние `limit`, `desc`→`reverse()`)/unread; `PATCH` `is_read`/`reaction_emoji`; UID через `isSafeUid` |
+| `user_keys` | `uid`, `public_key_spki`, `key_fp` (`^[0-9a-f]{16}$`), `algo` (`ECDH-P256`), `updated_at` | `POST ?on_conflict=uid` (`Prefer: resolution=merge-duplicates,return=representation`); `GET ?uid=eq.&limit=1` |
+| `user_blocks` | `blocker_uid`, `blocked_uid` | `GET` своих `blocked_uid` (≤500); `POST [{blocker_uid,blocked_uid}]`; `DELETE ?blocker_uid=eq.&blocked_uid=eq.` |
 | `user_stats` | `gen`, `like`, `dl`, `share`, `cats`, `nickname` (auth UID) | Только RPC `sync_my_stats`/`get_global_stats` |
+
+### E2EE ЛС (`core/e2ee.js`)
+
+- Ключи: `ECDH P-256` (private `extractable:false`, `usages:["deriveKey"]`), публичный — `spki` base64; `key_fp` = первые 8 байт `SHA-256(spki)` lowercase hex (16 символов); Identity-ключ в `babelE2eeDb/keys` `identity:<uid>`, публикация через `upsertUserKey` один раз за сессию.
+- Сообщение: `payload = JSON.stringify({v:1, text})`, случайный `iv` 12 байт на сообщение, `AES-GCM-256` (derived ECDH, non-extractable), AAD `BABEL-DM-V1|<fromUid>|<toUid>|<sender_key_fp>|<recipient_key_fp>`.
+- Расшифровка: проверка `msg_type="text"`, `crypto_v=1`, hex-отпечатков; `key_mismatch` / `peer_key_mismatch` (одна force-refresh попытка) / `decrypt_failed`; без логирования ключей и текста, без фолбэка на открытый текст.
+- Блокировка: `messagesBlockedUids` из `fetchBlockedUsers()`, `blockUser`/`unblockUser`, RLS/триггер должен возвращать `42501`/`blocked` при отправке заблокированному.
 
 | RPC | Параметры | Ответ |
 |---|---|---|
