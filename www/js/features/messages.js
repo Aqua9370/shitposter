@@ -14,7 +14,7 @@ import {
 } from "../config.js";
 import { state } from "../state.js";
 import { dom, showToast, copyText } from "../dom.js";
-import { saveLikes } from "../core/storage.js";
+import { safeStorage, saveLikes } from "../core/storage.js";
 import { ensureAuthSession } from "../core/auth.js";
 import { getDeviceId, normalizeUid, isSafeUid, uidValidationMessage } from "../core/identity.js";
 import { backendAdapter, statsCount } from "../core/backend.js";
@@ -25,7 +25,8 @@ import {
   encryptTextMessage,
   decryptTextMessage,
   getCachedDecrypted,
-  primeDecryptedCache
+  primeDecryptedCache,
+  resetE2eeSessionCaches
 } from "../core/e2ee.js";
 import { canonicalSeed, shortSeed } from "../engine/prng.js";
 import { getMemeText, normalizeCaption, isLongTextMode } from "../engine/text.js";
@@ -89,6 +90,129 @@ const {
   memePreviewShare
 } = dom;
 
+const PEER_KEY_FP_STORAGE = "babylon.peerKeyFp.v1";
+const PEER_KEY_FP_LIMIT = 300;
+const PEER_KEY_FP_RE = /^[0-9a-f]{16}$/;
+
+let activePeerKeyFp = "";
+let lastE2eeUid = "";
+const transientDecryptErrors = new Map();
+
+function decryptViewFor(shareId) {
+  const cached = getCachedDecrypted(shareId);
+  if (cached) {
+    return cached;
+  }
+  const id = shareId == null ? "" : String(shareId);
+  const reason = id ? transientDecryptErrors.get(id) : "";
+  if (reason) {
+    return { ok: false, text: "", reason };
+  }
+  return null;
+}
+
+function noteDecryptResult(shareId, result) {
+  const id = shareId == null ? "" : String(shareId);
+  if (!id) {
+    return;
+  }
+  if (result && !result.ok && result.reason === "peer_fetch_failed") {
+    transientDecryptErrors.set(id, result.reason);
+  } else {
+    transientDecryptErrors.delete(id);
+  }
+}
+
+function loadPeerKeyFingerprints() {
+  const map = new Map();
+  const raw = safeStorage.get(PEER_KEY_FP_STORAGE);
+  if (!raw) {
+    return map;
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return map;
+    }
+    Object.keys(parsed).forEach((key) => {
+      const uid = normalizeUid(key);
+      const keyFp = parsed[key];
+      if (uid && typeof keyFp === "string" && PEER_KEY_FP_RE.test(keyFp)) {
+        map.set(uid, keyFp);
+      }
+    });
+  } catch (error) {
+  }
+  return map;
+}
+
+function savePeerKeyFingerprints(map) {
+  const payload = {};
+  const entries = Array.from(map.entries());
+  entries.slice(-PEER_KEY_FP_LIMIT).forEach(([uid, keyFp]) => {
+    payload[uid] = keyFp;
+  });
+  safeStorage.set(PEER_KEY_FP_STORAGE, JSON.stringify(payload));
+}
+
+function rememberPeerKeyFingerprint(uid, keyFp) {
+  const peer = normalizeUid(uid);
+  if (!peer || typeof keyFp !== "string" || !PEER_KEY_FP_RE.test(keyFp)) {
+    return { changed: false, previous: "" };
+  }
+  const map = loadPeerKeyFingerprints();
+  const previous = map.get(peer) || "";
+  if (previous === keyFp) {
+    return { changed: false, previous };
+  }
+  map.delete(peer);
+  map.set(peer, keyFp);
+  while (map.size > PEER_KEY_FP_LIMIT) {
+    const oldest = map.keys().next();
+    if (oldest.done) {
+      break;
+    }
+    map.delete(oldest.value);
+  }
+  savePeerKeyFingerprints(map);
+  return { changed: Boolean(previous), previous };
+}
+
+function shortKeyFingerprint(keyFp) {
+  const value = String(keyFp == null ? "" : keyFp);
+  if (value.length <= 8) {
+    return value;
+  }
+  return value.slice(0, 4) + "…" + value.slice(-4);
+}
+
+function syncE2eeSessionUid() {
+  const uid = normalizeUid(getDeviceId());
+  if (lastE2eeUid && uid && lastE2eeUid !== uid) {
+    resetE2eeSessionCaches();
+    transientDecryptErrors.clear();
+    state.messagesBlockedUids = new Set();
+    state.activeMessagesPeer = "";
+    state.messagesThreadRows = [];
+    state.messagesThreadLoading = false;
+    state.messagesThreadRequestId += 1;
+    state.messagesOpenReactionFor = "";
+    state.messagesReactionSelection = "";
+    state.messagesReplyTo = null;
+    state.messagesPeerKeyStatus = "unknown";
+    activePeerKeyFp = "";
+    if (messagesPage) {
+      messagesPage.classList.remove("chat-open");
+    }
+    updateMessagesChatHeader();
+    renderMessagesThread();
+  }
+  if (uid) {
+    lastE2eeUid = uid;
+  }
+  return uid;
+}
+
 function setUnreadBadge(count) {
   const value = Math.max(0, statsCount(count));
   const text = value > 99 ? "99+" : String(value);
@@ -129,7 +253,7 @@ function replyPreviewText(share) {
     return share.emoji || "эмодзи";
   }
   if (share.msg_type === "text") {
-    const cached = getCachedDecrypted(share.id);
+    const cached = decryptViewFor(share.id);
     if (cached && cached.ok) {
       return cached.text;
     }
@@ -195,6 +319,11 @@ function updateComposerState() {
   }
   if (messagesE2eeBadge) {
     messagesE2eeBadge.hidden = !(hasPeer && keyReady);
+    if (hasPeer && keyReady && activePeerKeyFp) {
+      messagesE2eeBadge.title = "E2EE · " + shortKeyFingerprint(activePeerKeyFp);
+    } else {
+      messagesE2eeBadge.title = "E2EE";
+    }
   }
   if (messagesChatBlock) {
     messagesChatBlock.textContent = blocked ? "Разблокировать" : "Заблокировать";
@@ -308,12 +437,14 @@ let messagesPeerKeyRequestId = 0;
 
 async function refreshPeerKeyStatus(peerUid) {
   const peer = normalizeUid(peerUid);
+  syncE2eeSessionUid();
   const token = messagesPeerKeyRequestId += 1;
   if (!peer || peer !== state.activeMessagesPeer) {
     return null;
   }
   if (!isE2eeSupported()) {
     state.messagesPeerKeyStatus = "unsupported";
+    activePeerKeyFp = "";
     updateComposerState();
     return null;
   }
@@ -328,6 +459,15 @@ async function refreshPeerKeyStatus(peerUid) {
   if (token !== messagesPeerKeyRequestId || peer !== state.activeMessagesPeer) {
     return null;
   }
+  if (peerKey) {
+    const trust = rememberPeerKeyFingerprint(peer, peerKey.keyFp);
+    if (trust.changed) {
+      showToast("Внимание: ключ шифрования собеседника изменился", 4200);
+    }
+    activePeerKeyFp = peerKey.keyFp;
+  } else {
+    activePeerKeyFp = "";
+  }
   state.messagesPeerKeyStatus = peerKey ? "ready" : "missing";
   updateComposerState();
   return peerKey;
@@ -337,7 +477,7 @@ async function decryptThreadMessages(peerUid, token) {
   if (!isE2eeSupported()) {
     return false;
   }
-  const myUid = getDeviceId();
+  const myUid = syncE2eeSessionUid();
   const pending = state.messagesThreadRows.filter((share) =>
     share && share.msg_type === "text" && share.id && !getCachedDecrypted(share.id)
   );
@@ -345,7 +485,12 @@ async function decryptThreadMessages(peerUid, token) {
     return false;
   }
   await Promise.all(pending.map((share) =>
-    decryptTextMessage({ share, myUid, backendAdapter }).catch(() => null)
+    decryptTextMessage({ share, myUid, backendAdapter })
+      .then((result) => {
+        noteDecryptResult(share.id, result);
+        return result;
+      })
+      .catch(() => null)
   ));
   if (token !== state.messagesThreadRequestId || state.activeMessagesPeer !== peerUid) {
     return false;
@@ -358,7 +503,7 @@ async function decryptOverviewPreviews(token) {
   if (!isE2eeSupported()) {
     return;
   }
-  const myUid = getDeviceId();
+  const myUid = syncE2eeSessionUid();
   const pending = state.messagesOverviewPeers
     .map((peer) => (peer && peer.last ? peer.last : null))
     .filter((share) =>
@@ -368,7 +513,12 @@ async function decryptOverviewPreviews(token) {
     return;
   }
   await Promise.all(pending.map((share) =>
-    decryptTextMessage({ share, myUid, backendAdapter }).catch(() => null)
+    decryptTextMessage({ share, myUid, backendAdapter })
+      .then((result) => {
+        noteDecryptResult(share.id, result);
+        return result;
+      })
+      .catch(() => null)
   ));
   if (token !== state.messagesOverviewRequestId) {
     return;
@@ -382,7 +532,7 @@ async function silentRefreshThread(peerUid) {
     return;
   }
   const token = state.messagesThreadRequestId;
-  const myUid = getDeviceId();
+  const myUid = syncE2eeSessionUid();
   try {
     await ensureAuthSession().catch(() => {
     });
@@ -437,7 +587,8 @@ async function refreshInboxBadge() {
   try {
     await ensureAuthSession().catch(() => {
     });
-    const count = await backendAdapter.fetchUnreadCount(getDeviceId());
+    const myUid = syncE2eeSessionUid();
+    const count = await backendAdapter.fetchUnreadCount(myUid);
     setUnreadBadge(count);
   } catch (error) {
   }
@@ -475,9 +626,12 @@ function describeDirectShare(share, viewerUid) {
     return prefix + (share.emoji || "эмодзи");
   }
   if (share.msg_type === "text") {
-    const cached = getCachedDecrypted(share.id);
+    const cached = decryptViewFor(share.id);
     if (cached && cached.ok) {
       return prefix + cached.text;
+    }
+    if (cached && cached.reason === "peer_fetch_failed") {
+      return prefix + "🔒 Временно не удалось проверить ключ";
     }
     if (cached && (cached.reason === "key_mismatch" || cached.reason === "peer_key_mismatch")) {
       return prefix + "🔒 Сообщение для старого ключа";
@@ -785,12 +939,37 @@ function createMessageNode(share) {
   if (share.msg_type === "text") {
     const body = document.createElement("div");
     body.className = "messages-text-body";
-    const cached = getCachedDecrypted(share.id);
+    const cached = decryptViewFor(share.id);
     if (cached && cached.ok) {
       body.textContent = cached.text;
     } else if (cached) {
       body.className = "messages-text-body messages-text-locked";
-      body.textContent = "🔒 Не удалось расшифровать (сообщение для старого ключа)";
+      if (cached.reason === "peer_fetch_failed") {
+        body.textContent = "🔒 Нет связи — нажмите для повтора";
+        body.classList.add("messages-text-retry");
+        body.setAttribute("role", "button");
+        body.tabIndex = 0;
+        const retryDecrypt = () => {
+          decryptTextMessage({
+            share,
+            myUid: getDeviceId(),
+            backendAdapter
+          }).then((result) => {
+            noteDecryptResult(share.id, result);
+          }).catch(() => null).then(() => {
+            renderMessagesThread();
+          });
+        };
+        body.addEventListener("click", retryDecrypt);
+        body.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            retryDecrypt();
+          }
+        });
+      } else {
+        body.textContent = "🔒 Не удалось расшифровать (сообщение для старого ключа)";
+      }
     } else {
       body.className = "messages-text-body messages-text-locked";
       body.textContent = "🔒 Расшифровка…";
@@ -959,7 +1138,7 @@ async function loadMessagesOverview(force) {
   const token = state.messagesOverviewRequestId += 1;
   await ensureAuthSession().catch(() => {
   });
-  const myUid = getDeviceId();
+  const myUid = syncE2eeSessionUid();
   state.messagesOverviewLoading = true;
   renderMessagesContacts();
   try {
@@ -1052,15 +1231,20 @@ async function loadMessagesOverview(force) {
 async function openMessagesPage() {
   await ensureAuthSession().catch(() => {
   });
+  const myUid = syncE2eeSessionUid();
   if (messagesMyUid) {
-    messagesMyUid.value = getDeviceId();
+    messagesMyUid.value = myUid || getDeviceId();
   }
-  const myUid = getDeviceId();
   renderMessagesEmojiQuick();
   renderMessagesContacts();
   updateMessagesChatHeader();
   const keyTask = isE2eeSupported() && myUid
-    ? ensureIdentityKey(myUid, backendAdapter).catch(() => null)
+    ? ensureIdentityKey(myUid, backendAdapter).then((identity) => {
+      if (identity && identity.published === false) {
+        showToast("Ключ шифрования не удалось опубликовать — попробуем при следующем открытии «Сообщений»", 4200);
+      }
+      return identity;
+    }).catch(() => null)
     : Promise.resolve(null);
   const blockedTask = backendAdapter.fetchBlockedUsers()
     .then((list) => {
@@ -1103,6 +1287,7 @@ function showMessagesList(options) {
   state.messagesReplyTo = null;
   state.messagesEmojiDrawerOpen = false;
   state.messagesPeerKeyStatus = "unknown";
+  activePeerKeyFp = "";
   updateMessagesChatHeader();
   renderMessagesContacts();
   if (chatHistoryPushed) {
@@ -1121,7 +1306,7 @@ async function loadMessagesThread(peerUid) {
   const token = state.messagesThreadRequestId += 1;
   await ensureAuthSession().catch(() => {
   });
-  const myUid = getDeviceId();
+  const myUid = syncE2eeSessionUid();
   state.messagesThreadLoading = true;
   state.messagesThreadRows = [];
   state.messagesOpenReactionFor = "";
@@ -1174,6 +1359,7 @@ function selectMessagesPeer(uid) {
   if (!peer) {
     return;
   }
+  syncE2eeSessionUid();
   state.activeMessagesPeer = peer;
   messagesPage.classList.add("chat-open");
   state.messagesOpenReactionFor = "";
@@ -1181,6 +1367,7 @@ function selectMessagesPeer(uid) {
   state.messagesReplyTo = null;
   state.messagesEmojiDrawerOpen = false;
   state.messagesPeerKeyStatus = isE2eeSupported() ? "checking" : "unsupported";
+  activePeerKeyFp = "";
   renderMessagesContacts();
   updateMessagesChatHeader();
   updateComposerState();
@@ -1327,7 +1514,7 @@ async function sendTextMessage() {
     showToast("Шифрование недоступно в этом браузере");
     return;
   }
-  const myUid = getDeviceId();
+  const myUid = syncE2eeSessionUid();
   let peerKey = null;
   try {
     peerKey = await fetchPeerKey(peer, backendAdapter, false);
@@ -1343,6 +1530,11 @@ async function sendTextMessage() {
   if (state.activeMessagesPeer !== peer) {
     return;
   }
+  const trust = rememberPeerKeyFingerprint(peer, peerKey.keyFp);
+  if (trust.changed) {
+    showToast("Внимание: ключ шифрования собеседника изменился", 4200);
+  }
+  activePeerKeyFp = peerKey.keyFp;
   state.messagesPeerKeyStatus = "ready";
   state.messagesSendBusy = true;
   updateComposerState();

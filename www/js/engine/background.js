@@ -257,6 +257,17 @@ import { drawCaption, layoutCaption } from "./text.js";
         if (!/^https:\/\//i.test(thumbUrl)) {
           return;
         }
+        try {
+          const parsedUrl = new URL(thumbUrl);
+          const host = String(parsedUrl.hostname || "").toLowerCase();
+          if (host !== "upload.wikimedia.org" &&
+            host !== "commons.wikimedia.org" &&
+            !host.endsWith(".wikimedia.org")) {
+            return;
+          }
+        } catch (error) {
+          return;
+        }
         candidates.push(thumbUrl);
       });
       return candidates;

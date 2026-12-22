@@ -9,6 +9,12 @@ import {
 const PEER_KEY_TTL_MS = 3 * 60 * 1000;
 const KEY_FP_RE = /^[0-9a-f]{16}$/;
 const IDENTITY_ALGO = "ECDH-P256";
+const PEER_KEY_MAX_ENCODED_LEN = 512;
+const CIPHERTEXT_MAX_ENCODED_LEN = 6000;
+const IV_MAX_ENCODED_LEN = 64;
+const AES_GCM_IV_BYTES = 12;
+const DECRYPTED_CACHE_LIMIT = 500;
+const PEER_KEY_CACHE_LIMIT = 200;
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
@@ -30,6 +36,10 @@ function isValidHexFp(value) {
   return typeof value === "string" && KEY_FP_RE.test(value);
 }
 
+function normalizeUid(value) {
+  return String(value == null ? "" : value).trim().toLowerCase();
+}
+
 function bytesToBase64(bytes) {
   const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   let binary = "";
@@ -41,8 +51,12 @@ function bytesToBase64(bytes) {
   return btoa(binary);
 }
 
-function base64ToBytes(value) {
-  const binary = atob(String(value == null ? "" : value));
+function base64ToBytes(value, maxEncodedLength) {
+  const text = String(value == null ? "" : value);
+  if (maxEncodedLength && text.length > maxEncodedLength) {
+    throw new Error("encoded value too long");
+  }
+  const binary = atob(text);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index += 1) {
     bytes[index] = binary.charCodeAt(index);
@@ -139,14 +153,15 @@ async function isValidIdentityRecord(record) {
   if (!record.privateKey) {
     return false;
   }
-  if (typeof record.publicKeySpki !== "string" || record.publicKeySpki.length === 0) {
+  if (typeof record.publicKeySpki !== "string" || record.publicKeySpki.length === 0 ||
+    record.publicKeySpki.length > PEER_KEY_MAX_ENCODED_LEN) {
     return false;
   }
   if (!isValidHexFp(record.keyFp)) {
     return false;
   }
   try {
-    const spkiBytes = base64ToBytes(record.publicKeySpki);
+    const spkiBytes = base64ToBytes(record.publicKeySpki, PEER_KEY_MAX_ENCODED_LEN);
     if (spkiBytes.length === 0) {
       return false;
     }
@@ -158,12 +173,7 @@ async function isValidIdentityRecord(record) {
 }
 
 async function loadOrCreateIdentityRecord(uid) {
-  let record = null;
-  try {
-    record = await idbGet("identity:" + uid);
-  } catch (error) {
-    record = null;
-  }
+  const record = await idbGet("identity:" + uid);
   if (await isValidIdentityRecord(record)) {
     return record;
   }
@@ -200,7 +210,7 @@ function publishIdentityOnce(uid, record, backendAdapter) {
 }
 
 function ensureIdentityKey(uid, backendAdapter) {
-  const id = String(uid == null ? "" : uid).trim();
+  const id = normalizeUid(uid);
   if (!id) {
     return Promise.reject(new Error("uid required"));
   }
@@ -216,14 +226,16 @@ function ensureIdentityKey(uid, backendAdapter) {
     });
   }
   return loading.then(async (record) => {
+    let published = false;
     if (backendAdapter && typeof backendAdapter.upsertUserKey === "function") {
-      await publishIdentityOnce(id, record, backendAdapter).catch(() => {});
+      published = await publishIdentityOnce(id, record, backendAdapter).catch(() => false);
     }
     return {
       publicKeySpki: record.publicKeySpki,
       keyFp: record.keyFp,
       algo: record.algo || IDENTITY_ALGO,
-      privateKey: record.privateKey
+      privateKey: record.privateKey,
+      published: Boolean(published)
     };
   });
 }
@@ -234,14 +246,14 @@ async function validatePeerKeyRow(row) {
   }
   const publicKeySpki = typeof row.public_key_spki === "string" ? row.public_key_spki : "";
   const keyFp = row.key_fp;
-  if (!publicKeySpki || !isValidHexFp(keyFp)) {
+  if (!publicKeySpki || publicKeySpki.length > PEER_KEY_MAX_ENCODED_LEN || !isValidHexFp(keyFp)) {
     return null;
   }
   if (row.algo != null && String(row.algo) !== "" && String(row.algo) !== IDENTITY_ALGO) {
     return null;
   }
   try {
-    const spkiBytes = base64ToBytes(publicKeySpki);
+    const spkiBytes = base64ToBytes(publicKeySpki, PEER_KEY_MAX_ENCODED_LEN);
     if (spkiBytes.length === 0) {
       return null;
     }
@@ -262,32 +274,49 @@ async function validatePeerKeyRow(row) {
   }
 }
 
-async function fetchPeerKey(peerUid, backendAdapter, forceRefresh) {
-  const peer = String(peerUid == null ? "" : peerUid).trim();
+function rememberPeerKeyInCache(peer, entry) {
+  peerKeyCache.delete(peer);
+  peerKeyCache.set(peer, entry);
+  while (peerKeyCache.size > PEER_KEY_CACHE_LIMIT) {
+    const oldest = peerKeyCache.keys().next();
+    if (oldest.done) {
+      break;
+    }
+    peerKeyCache.delete(oldest.value);
+  }
+}
+
+async function fetchPeerKeyDetailed(peerUid, backendAdapter, forceRefresh) {
+  const peer = normalizeUid(peerUid);
   if (!peer || !backendAdapter || typeof backendAdapter.fetchUserKey !== "function") {
-    return null;
+    return { key: null, failed: false };
   }
   const now = Date.now();
   const cached = peerKeyCache.get(peer);
   if (!forceRefresh && cached && now - cached.fetchedAt < PEER_KEY_TTL_MS) {
-    return { publicKeySpki: cached.publicKeySpki, keyFp: cached.keyFp };
+    return { key: { publicKeySpki: cached.publicKeySpki, keyFp: cached.keyFp }, failed: false };
   }
   try {
     const row = await backendAdapter.fetchUserKey(peer);
     const valid = await validatePeerKeyRow(row);
     if (!valid) {
       peerKeyCache.delete(peer);
-      return null;
+      return { key: null, failed: false };
     }
-    peerKeyCache.set(peer, {
+    rememberPeerKeyInCache(peer, {
       publicKeySpki: valid.publicKeySpki,
       keyFp: valid.keyFp,
       fetchedAt: Date.now()
     });
-    return { publicKeySpki: valid.publicKeySpki, keyFp: valid.keyFp };
+    return { key: { publicKeySpki: valid.publicKeySpki, keyFp: valid.keyFp }, failed: false };
   } catch (error) {
-    return null;
+    return { key: null, failed: true };
   }
+}
+
+async function fetchPeerKey(peerUid, backendAdapter, forceRefresh) {
+  const result = await fetchPeerKeyDetailed(peerUid, backendAdapter, forceRefresh);
+  return result.key;
 }
 
 async function deriveAesKey(myPrivateKey, myFp, peerPublicKeySpki, peerFp) {
@@ -297,7 +326,7 @@ async function deriveAesKey(myPrivateKey, myFp, peerPublicKeySpki, peerFp) {
     return cached;
   }
   const subtle = globalThis.crypto.subtle;
-  const peerBytes = base64ToBytes(peerPublicKeySpki);
+  const peerBytes = base64ToBytes(peerPublicKeySpki, PEER_KEY_MAX_ENCODED_LEN);
   const peerPublicKey = await subtle.importKey(
     "spki",
     peerBytes,
@@ -318,14 +347,14 @@ async function deriveAesKey(myPrivateKey, myFp, peerPublicKeySpki, peerFp) {
 
 function buildAad(fromUid, toUid, senderKeyFp, recipientKeyFp) {
   return textEncoder.encode(
-    "BABEL-DM-V1|" + fromUid + "|" + toUid + "|" + senderKeyFp + "|" + recipientKeyFp
+    "BABEL-DM-V1|" + normalizeUid(fromUid) + "|" + normalizeUid(toUid) + "|" + senderKeyFp + "|" + recipientKeyFp
   );
 }
 
 async function encryptTextMessage(params) {
   const source = params && typeof params === "object" ? params : {};
-  const fromUid = String(source.fromUid == null ? "" : source.fromUid).trim();
-  const toUid = String(source.toUid == null ? "" : source.toUid).trim();
+  const fromUid = normalizeUid(source.fromUid);
+  const toUid = normalizeUid(source.toUid);
   const plaintext = source.plaintext;
   if (!fromUid || !toUid) {
     throw new Error("uid required");
@@ -339,6 +368,7 @@ async function encryptTextMessage(params) {
   const peerKey = source.peerKey;
   if (!peerKey || typeof peerKey !== "object" ||
     typeof peerKey.publicKeySpki !== "string" || peerKey.publicKeySpki.length === 0 ||
+    peerKey.publicKeySpki.length > PEER_KEY_MAX_ENCODED_LEN ||
     !isValidHexFp(peerKey.keyFp)) {
     throw new Error("peer key required");
   }
@@ -369,76 +399,121 @@ async function encryptTextMessage(params) {
   };
 }
 
+function cacheDecryptedResult(shareId, result) {
+  if (!shareId) {
+    return result;
+  }
+  decryptedCache.delete(shareId);
+  decryptedCache.set(shareId, result);
+  while (decryptedCache.size > DECRYPTED_CACHE_LIMIT) {
+    const oldest = decryptedCache.keys().next();
+    if (oldest.done) {
+      break;
+    }
+    decryptedCache.delete(oldest.value);
+  }
+  return result;
+}
+
 async function decryptTextMessage(params) {
   const source = params && typeof params === "object" ? params : {};
   const share = source.share;
-  const myUid = String(source.myUid == null ? "" : source.myUid).trim();
+  const myUid = normalizeUid(source.myUid);
   const backendAdapter = source.backendAdapter;
   const shareId = share && share.id != null ? String(share.id) : "";
 
   if (shareId && decryptedCache.has(shareId)) {
-    return decryptedCache.get(shareId);
+    const cached = decryptedCache.get(shareId);
+    decryptedCache.delete(shareId);
+    decryptedCache.set(shareId, cached);
+    return cached;
   }
 
-  function cacheResult(result) {
-    if (shareId) {
-      decryptedCache.set(shareId, result);
+  function cacheResult(result, cacheable) {
+    if (cacheable === false) {
+      return result;
     }
-    return result;
+    return cacheDecryptedResult(shareId, result);
   }
 
-  function fail(reason) {
-    return cacheResult({ ok: false, text: "", reason });
+  function fail(reason, cacheable) {
+    return cacheResult({ ok: false, text: "", reason }, cacheable);
   }
 
+  let havePeerKey = false;
   try {
     if (!share || typeof share !== "object" || !myUid) {
-      return fail("decrypt_failed");
+      return fail("invalid_format", true);
     }
     if (share.msg_type !== "text") {
-      return fail("decrypt_failed");
+      return fail("invalid_format", true);
     }
     if (share.crypto_v !== DIRECT_E2EE_VERSION) {
-      return fail("decrypt_failed");
+      return fail("invalid_format", true);
     }
-    if (typeof share.ciphertext !== "string" || share.ciphertext.length === 0) {
-      return fail("decrypt_failed");
+    if (typeof share.ciphertext !== "string" || share.ciphertext.length === 0 ||
+      share.ciphertext.length > CIPHERTEXT_MAX_ENCODED_LEN) {
+      return fail("invalid_format", true);
     }
-    if (typeof share.iv !== "string" || share.iv.length === 0) {
-      return fail("decrypt_failed");
+    if (typeof share.iv !== "string" || share.iv.length === 0 ||
+      share.iv.length > IV_MAX_ENCODED_LEN) {
+      return fail("invalid_format", true);
     }
     if (!isValidHexFp(share.sender_key_fp) || !isValidHexFp(share.recipient_key_fp)) {
-      return fail("decrypt_failed");
+      return fail("invalid_format", true);
     }
     if (!isE2eeSupported()) {
-      return fail("decrypt_failed");
+      return fail("invalid_format", true);
     }
 
-    const outgoing = share.from_uid === myUid;
-    const peerUid = outgoing ? share.to_uid : share.from_uid;
+    const fromUid = normalizeUid(share.from_uid);
+    const toUid = normalizeUid(share.to_uid);
+    if (!fromUid || !toUid) {
+      return fail("invalid_format", true);
+    }
+    const outgoing = fromUid === myUid;
+    const peerUid = outgoing ? toUid : fromUid;
     if (!peerUid) {
-      return fail("decrypt_failed");
+      return fail("invalid_format", true);
     }
     const expectedMyFp = outgoing ? share.sender_key_fp : share.recipient_key_fp;
     const expectedPeerFp = outgoing ? share.recipient_key_fp : share.sender_key_fp;
 
     const identity = await ensureIdentityKey(myUid, backendAdapter);
     if (identity.keyFp !== expectedMyFp) {
-      return fail("key_mismatch");
+      return fail("key_mismatch", true);
     }
 
-    let peerKey = await fetchPeerKey(peerUid, backendAdapter, false);
+    let peerResult = await fetchPeerKeyDetailed(peerUid, backendAdapter, false);
+    if (peerResult.failed) {
+      return fail("peer_fetch_failed", false);
+    }
+    let peerKey = peerResult.key;
     if (!peerKey || peerKey.keyFp !== expectedPeerFp) {
-      peerKey = await fetchPeerKey(peerUid, backendAdapter, true);
+      peerResult = await fetchPeerKeyDetailed(peerUid, backendAdapter, true);
+      if (peerResult.failed) {
+        return fail("peer_fetch_failed", false);
+      }
+      peerKey = peerResult.key;
     }
     if (!peerKey || peerKey.keyFp !== expectedPeerFp) {
-      return fail("peer_key_mismatch");
+      return fail("peer_key_mismatch", false);
     }
+    havePeerKey = true;
 
     const aesKey = await deriveAesKey(identity.privateKey, identity.keyFp, peerKey.publicKeySpki, peerKey.keyFp);
-    const iv = base64ToBytes(share.iv);
-    const ciphertext = base64ToBytes(share.ciphertext);
-    const aad = buildAad(share.from_uid, share.to_uid, share.sender_key_fp, share.recipient_key_fp);
+    let iv;
+    let ciphertext;
+    try {
+      iv = base64ToBytes(share.iv, IV_MAX_ENCODED_LEN);
+      ciphertext = base64ToBytes(share.ciphertext, CIPHERTEXT_MAX_ENCODED_LEN);
+    } catch (error) {
+      return fail("invalid_format", true);
+    }
+    if (iv.length !== AES_GCM_IV_BYTES || ciphertext.length === 0) {
+      return fail("invalid_format", true);
+    }
+    const aad = buildAad(fromUid, toUid, share.sender_key_fp, share.recipient_key_fp);
     const plainBuffer = await globalThis.crypto.subtle.decrypt(
       { name: "AES-GCM", iv, additionalData: aad },
       aesKey,
@@ -446,11 +521,11 @@ async function decryptTextMessage(params) {
     );
     const parsed = JSON.parse(textDecoder.decode(plainBuffer));
     if (!parsed || typeof parsed !== "object" || parsed.v !== 1 || typeof parsed.text !== "string") {
-      return fail("decrypt_failed");
+      return fail("decrypt_failed", true);
     }
-    return cacheResult({ ok: true, text: parsed.text, reason: "" });
+    return cacheResult({ ok: true, text: parsed.text, reason: "" }, true);
   } catch (error) {
-    return fail("decrypt_failed");
+    return fail("decrypt_failed", havePeerKey);
   }
 }
 
@@ -459,7 +534,13 @@ function getCachedDecrypted(shareId) {
   if (!id) {
     return null;
   }
-  return decryptedCache.get(id) || null;
+  const result = decryptedCache.get(id);
+  if (!result) {
+    return null;
+  }
+  decryptedCache.delete(id);
+  decryptedCache.set(id, result);
+  return result;
 }
 
 function primeDecryptedCache(shareId, text) {
@@ -467,7 +548,16 @@ function primeDecryptedCache(shareId, text) {
   if (!id || typeof text !== "string") {
     return;
   }
-  decryptedCache.set(id, { ok: true, text, reason: "" });
+  cacheDecryptedResult(id, { ok: true, text, reason: "" });
+}
+
+function resetE2eeSessionCaches() {
+  peerKeyCache.clear();
+  derivedKeyCache.clear();
+  decryptedCache.clear();
+  publishedIdentities.clear();
+  publishPromises.clear();
+  identityPromises.clear();
 }
 
 export {
@@ -477,5 +567,6 @@ export {
   encryptTextMessage,
   decryptTextMessage,
   getCachedDecrypted,
-  primeDecryptedCache
+  primeDecryptedCache,
+  resetE2eeSessionCaches
 };

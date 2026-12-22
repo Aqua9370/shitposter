@@ -25,7 +25,7 @@ SQL-миграций, схемы, RLS и триггеров в репозито�
 
 - Ключи: `ECDH P-256` (private `extractable:false`, `usages:["deriveKey"]`), публичный — `spki` base64; `key_fp` = первые 8 байт `SHA-256(spki)` lowercase hex (16 символов); Identity-ключ в `babelE2eeDb/keys` `identity:<uid>`, публикация через `upsertUserKey` один раз за сессию.
 - Сообщение: `payload = JSON.stringify({v:1, text})`, случайный `iv` 12 байт на сообщение, `AES-GCM-256` (derived ECDH, non-extractable), AAD `BABEL-DM-V1|<fromUid>|<toUid>|<sender_key_fp>|<recipient_key_fp>`.
-- Расшифровка: проверка `msg_type="text"`, `crypto_v=1`, hex-отпечатков; `key_mismatch` / `peer_key_mismatch` (одна force-refresh попытка) / `decrypt_failed`; без логирования ключей и текста, без фолбэка на открытый текст.
+- Расшифровка: проверка `msg_type="text"`, `crypto_v=1`, hex-отпечатков, лимитов (`public_key_spki` ≤512, `ciphertext` ≤6000, `iv` ≤64, после base64 `iv.length === 12`); `key_mismatch` / `peer_key_mismatch` / `peer_fetch_failed` (временная сетевая ошибка не кэшируется) / `invalid_format` / `decrypt_failed`; без логирования ключей и текста, без фолбэка на открытый текст. Кэши LRU (`decryptedCache` ≤500, `peerKeyCache` ≤200) сбрасываются `resetE2eeSessionCaches()`, TOFU-отпечатки собеседников — `babylon.peerKeyFp.v1` (≤300).
 - Блокировка: `messagesBlockedUids` из `fetchBlockedUsers()`, `blockUser`/`unblockUser`, RLS/триггер должен возвращать `42501`/`blocked` при отправке заблокированному.
 
 | RPC | Параметры | Ответ |
@@ -40,6 +40,7 @@ SQL-миграций, схемы, RLS и триггеров в репозито�
 - **RLS по `auth.uid()`**: `device_id`/`from_uid`/`to_uid` = `getDeviceId()`.
 - **`guard_memes_insert`** (≤10/мин, счётчики при `INSERT` не принимаются) и **`protect_memes_update`** (запрет `PATCH` `caption`, `seed`, `bg_mode`, `text_mode`, `top_text`, `bottom_text`, `device_id`, `id`, `created_at`; счётчики только `±1`): `caption` только через RPC `update_meme_caption`, перенос лайка — `PATCH likes:1`.
 - **`guard_comments_insert`** (≤15/мин, `parent_id` из того же `meme_id`) и **`block_bulk_insert`** (`[row]`).
+- **`protect_direct_shares_update`**: `PATCH` `direct_shares` разрешён только для `is_read`/`reaction_emoji` получателю, с проверкой `to_uid = auth.uid()` (нельзя менять `to_uid`/`from_uid`/шифротекст); `postDirectShare` валидирует `reply_to_id` (`^[A-Za-z0-9-]{1,64}$`) и трактует `code === "42501"`, `status === 403` или `blocked` как `error.reason = "blocked"`.
 - Следствия: `updateMeme` — только `{likes,views,comments_count}` (±1); дубль ищется до `POST`; при ошибке счётчик/UI откатываются.
 
 ## Онлайн-фоны

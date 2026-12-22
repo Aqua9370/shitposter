@@ -1,5 +1,8 @@
 name: Build Android APK
 
+permissions:
+  contents: read
+
 on:
   push:
     branches:
@@ -69,3 +72,7 @@ jobs:
         with:
           name: babel-memes-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Remove release keystore
+        if: always()
+        run: rm -f android/app/release.keystore

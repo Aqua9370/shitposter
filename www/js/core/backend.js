@@ -1144,8 +1144,12 @@ import { canonicalSeed } from "../engine/prng.js";
       if (source.meme_id && !isText) {
         row.meme_id = String(source.meme_id);
       }
-      if (source.reply_to_id) {
-        row.reply_to_id = String(source.reply_to_id);
+      if (source.reply_to_id != null && String(source.reply_to_id).trim() !== "") {
+        const replyId = String(source.reply_to_id).trim();
+        if (!/^[A-Za-z0-9-]{1,64}$/.test(replyId)) {
+          throw new Error("invalid reply_to_id");
+        }
+        row.reply_to_id = replyId;
       }
       if (!row.to_uid) {
         throw new Error("recipient required");
@@ -1180,7 +1184,7 @@ import { canonicalSeed } from "../engine/prng.js";
           ? String(errorPayload.code)
           : "";
         const haystack = (message + " " + code).toLowerCase();
-        if (status === 42501 || haystack.indexOf("blocked") !== -1) {
+        if (code === "42501" || status === 403 || haystack.indexOf("blocked") !== -1) {
           error.reason = "blocked";
         } else if (status === 429 || haystack.indexOf("rate limit") !== -1 || haystack.indexOf("rate_limit") !== -1) {
           error.reason = "rate_limited";
@@ -1484,7 +1488,9 @@ import { canonicalSeed } from "../engine/prng.js";
       const myUid = currentAuthUid();
       if (items.length > 0 && myUid) {
         try {
-          const ids = items.map((item) => item.id).filter(Boolean);
+          const ids = items
+            .map((item) => (item && item.id != null ? String(item.id).trim() : ""))
+            .filter((itemId) => /^[A-Za-z0-9-]+$/.test(itemId));
           if (ids.length > 0) {
             const likesUrl = remoteTableUrl("comment_likes") +
               "?select=comment_id" +

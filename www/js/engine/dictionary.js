@@ -11,6 +11,7 @@ import { buildGrammarIndex } from "./text.js";
 import { dom, showToast } from "../dom.js";
 
 let onDictionaryUpdated = null;
+const MAX_CUSTOM_DICT_LINES = 500000;
 
 export function setOnDictionaryUpdated(callback) {
   onDictionaryUpdated = typeof callback === "function" ? callback : null;
@@ -355,6 +356,7 @@ function notifyDictionaryUpdated() {
 
       const rawLines = text.split("\n");
       const words = [];
+      let truncated = false;
       showToast("Загрузка… 0 слов", 0);
 
       for (let start = 0; start < rawLines.length; start += 50000) {
@@ -362,8 +364,15 @@ function notifyDictionaryUpdated() {
         for (let i = start; i < end; i += 1) {
           const line = rawLines[i].trim();
           if (line.length > 0 && line.length <= 30) {
+            if (words.length >= MAX_CUSTOM_DICT_LINES) {
+              truncated = true;
+              break;
+            }
             words.push(line);
           }
+        }
+        if (truncated) {
+          break;
         }
         showToast("Загрузка… " + words.length + " слов", 0);
         await new Promise((resolve) => window.setTimeout(resolve, 0));
@@ -391,7 +400,11 @@ function notifyDictionaryUpdated() {
       safeStorage.set(STORAGE_TEXT_SOURCE, state.textSource);
 
       notifyDictionaryUpdated();
-      showToast("Словарь: " + words.length + " слов, кодировка " + encoding, 3600);
+      if (truncated) {
+        showToast("Словарь: первые " + words.length + " строк (лимит " + MAX_CUSTOM_DICT_LINES + "), кодировка " + encoding, 4200);
+      } else {
+        showToast("Словарь: " + words.length + " слов, кодировка " + encoding, 3600);
+      }
     } catch (error) {
       showToast("Не удалось прочитать файл", 3200);
     }
