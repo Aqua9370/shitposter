@@ -3,6 +3,7 @@
 ## Стек и сборка
 
 - `www/`: нативные ES-модули (относительные `import` `.js`), без сборщика/CDN; `index.html` → `css/{base,feed,messages,modals}.css` + `js/main.js`; canvas 600×600.
+- Словари `www/`: `10000-russian-words-cyrillic-only.txt`, `grammar_dict.json`, `tatoeba_phrases.txt`, `puns_dict.json` (5 секций: `paronyms`, `prefix_split`, `false_roots`, `homonyms`, `curated`; собирает `scripts/build_puns.py` через `pymorphy3` из `grammar_dict.json` и базы 10к без изменения исходников).
 - Android: Capacitor 7 (`capacitor.config.json`, `allowMixedContent:false`, `allowBackup=false`, `usesCleartextTraffic=false`); плагины только `window.Capacitor?.Plugins` (`StatusBar`, `Filesystem`, `Share`, `App`), JS-импортов `@capacitor/*` нет.
 - CI `.github/workflows/build-apk.yml`: push `main`/`workflow_dispatch`; с `RELEASE_KEYSTORE_BASE64` — release (`assembleRelease -PversionCode=${{ github.run_number }}`, `babel-memes-release-apk`), иначе debug (`babel-memes-debug-apk`).
 
@@ -10,7 +11,7 @@
 
 | Путь | Ответственность |
 |---|---|
-| `js/config.js` | Константы, режимы, Supabase, storage, лимиты/E2EE-константы |
+| `js/config.js` | Константы, режимы (`puns`/«Каламбуры» в `TEXT_MODES`/`TEXT_SOURCES`/`LONG_TEXT_MODES`/`STATS_CATEGORY_*`), Supabase, storage, лимиты/E2EE-константы |
 | `js/state.js` | Общий мутабельный `state` |
 | `js/dom.js` | DOM-кэш, тосты, копирование |
 | `js/main.js` | `init`, `uiActions`, ввод, диалоги, `backButton`, hash, IO |
@@ -22,8 +23,8 @@
 | `js/core/e2ee.js` | E2EE-текст: ECDH P-256 + AES-GCM-256 (Web Crypto), IndexedDB `babelE2eeDb`, кэши ключей/расшифровки |
 | `js/engine/prng.js` | `xmur3`/`mulberry32`, seed |
 | `js/engine/background.js` | `standard`/`collage`/`online` |
-| `js/engine/text.js` | Текст/пары, caption draw |
-| `js/engine/dictionary.js` | Словари, IndexedDB, импорт |
+| `js/engine/text.js` | Текст/пары, caption draw; `punsPhrasePair` (детерминированный выбор из 5 типов `puns_dict.json`, кэш/антиповтор, фолбэк `dictionaryLine`) |
+| `js/engine/dictionary.js` | Словари, IndexedDB, импорт; `ensureSourceData("puns")` параллельно грузит `puns_dict.json` и `grammar_dict.json` |
 | `js/ui/render.js` | `renderKeyFor`, `renderMeme` |
 | `js/ui/tabs.js` | `switchTab` (3 вкладки) |
 | `js/ui/historyNav.js` | Веб-слои «Назад» |
@@ -44,7 +45,7 @@
 
 ## Поток данных
 
-1. **Инициализация**: `init()`: storage/hash/state → слушатели, `setupStatusBar`, `ensureAuthSession`, словари, `resetFeed`, IO sentinels, stats/unread таймеры.
+1. **Инициализация**: `init()`: storage/hash/state → слушатели, `setupStatusBar`, `ensureAuthSession`, словари (`ensureSourceData("puns")` → `puns_dict.json` + `grammar_dict.json`), `resetFeed`, IO sentinels, stats/unread таймеры.
 2. **Связи**: `state`/`dom`; `uiActions` разрывает циклы (фичи → `main.js`: `closeFilters/openDialog/closeDialog/refreshInboxBadge/syncCommunityLike`).
 3. **Рендер**: `makeCard` → `enqueueRender` (RAF, 1/кадр) → `paintEntry`; ключ override `renderKeyFor(seed)+"|ov:"+id`, `onlyLiked` — `likedRenderKey`, иначе `renderKeyFor = seed|backgroundMode|mode|textSource|textLines|wordsTop|wordsBottom|dictVersion|names|plain`; совпал `dataset.renderKey` → skip. `renderMeme`: фон/подписи; `online` — `cancelOnlinePhoto`→`startOnlinePhoto` (`__onlineSeq`/`pendingKey`/`renderKey`); `redrawAllCards` первой ставит активную.
 4. **Окно**: активная в позиции 2, ±2 соседа (`onlyLiked` — вокруг старта в `likedOrder`); `finalizeWindow` компенсирует `scrollTop` под `isAdjustingScroll`. Уход с `generator`: отмена `settleTimer`/`isTouching`, блок `feedIsInactive()`; возврат `handleFeedTabShown`: `scrollTop` под `isAdjustingScroll`.

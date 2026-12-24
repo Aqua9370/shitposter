@@ -15,8 +15,10 @@
 
 ## Текст и снимки лайков
 - [ ] `custom` = `textSource === "custom"` при `mode === "dict"` (отдельного режима нет).
-- [ ] `wordsTop/Bottom` (`babel_words_top/bottom`): `0` (авто) или `1..4`; `letters`/`tatoeba` игнорируют; `grammarWithNames` (`babel_grammar_names`) — только `grammar`, смена сбрасывает кэши/историю и перерисовывает.
-- [ ] Снимок лайка в `likeMeta`: `bgMode`, `mode`, `textSource`, `textLines`, `wordsTop/Bottom`, `grammarWithNames` (+ `captions`/`longText` для custom); снятие удаляет; `onlyLiked` рендерит по снимку (`likedRenderKey`), `likedOrder` — BigInt.
+- [ ] `wordsTop/Bottom` (`babel_words_top/bottom`): `0` (авто) или `1..4`; `letters`/`tatoeba`/`puns` игнорируют; `grammarWithNames` (`babel_grammar_names`) — только `grammar`, смена сбрасывает кэши/историю и перерисовывает.
+- [ ] `puns` («Каламбуры»): `www/puns_dict.json` (5 секций `paronyms`/`prefix_split`/`false_roots`/`homonyms`/`curated`, генератор `scripts/build_puns.py`, исходные словари не изменяются); `textSource === "puns"` → `mode === "puns"`, режим в `LONG_TEXT_MODES`; `punsPhrasePair(seed)` детерминирован (`createRandInt`, без `Math.random()`), кэш `state.punsPhraseCache`, антиповтор через `state.punsRecent`, фолбэк `dictionaryLine`; шаблоны используют `state.grammarIndex`; текст ≤ `MAX_CAPTION_CHARS`, без точки на конце.
+- [ ] Снимок лайка в `likeMeta`: `bgMode`, `mode`, `textSource`, `textLines`, `wordsTop/Bottom`, `grammarWithNames` (+ `captions`/`longText` для custom); для `puns` сохраняются `mode: "puns"` и `textSource: "puns"`; снятие удаляет; `onlyLiked` рендерит по снимку (`likedRenderKey`), `likedOrder` — BigInt.
+- [ ] Статистика: `puns` в `STATS_CATEGORY_KEYS`/`STATS_CATEGORY_LABELS`; `statsCategoryKey()` и `statsCategoryFromTextMode()` возвращают `puns`; просмотры/лайки в «Каламбурах» учитываются в «Моя».
 
 ## Публикация и лайки
 - [ ] `memeContentKey` (canonical seed + bg + text + top_text + bottom_text через `\u0001`) — единая формула кэша, ленты и pre-check; не менять.

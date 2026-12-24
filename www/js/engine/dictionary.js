@@ -119,6 +119,7 @@ function notifyDictionaryUpdated() {
   const BUNDLED_DICT_URL = "./10000-russian-words-cyrillic-only.txt";
   const TATOEBA_URL = "./tatoeba_phrases.txt";
   const GRAMMAR_URL = "./grammar_dict.json";
+  const PUNS_URL = "./puns_dict.json";
 
   async function loadTatoebaPhrases() {
     if (Array.isArray(state.tatoebaPhrases) && state.tatoebaPhrases.length > 0) {
@@ -186,6 +187,43 @@ function notifyDictionaryUpdated() {
     return state.grammarPromise;
   }
 
+  async function loadPunsDictionary() {
+    if (state.punsData) {
+      return state.punsData;
+    }
+    if (state.punsPromise) {
+      return state.punsPromise;
+    }
+    state.punsPromise = (async () => {
+      try {
+        const response = await fetch(PUNS_URL, { cache: "no-cache" });
+        if (!response.ok) {
+          throw new Error("HTTP " + response.status);
+        }
+        const data = await response.json();
+        if (
+          !data ||
+          typeof data !== "object" ||
+          !Array.isArray(data.paronyms) ||
+          !Array.isArray(data.prefix_split) ||
+          !Array.isArray(data.false_roots) ||
+          !Array.isArray(data.homonyms) ||
+          !Array.isArray(data.curated)
+        ) {
+          throw new Error("invalid puns dictionary");
+        }
+        state.punsData = data;
+        return data;
+      } catch (error) {
+        state.punsData = null;
+        return null;
+      } finally {
+        state.punsPromise = null;
+      }
+    })();
+    return state.punsPromise;
+  }
+
   async function ensureSourceData(source) {
     if (source === "tatoeba") {
       const phrases = await loadTatoebaPhrases();
@@ -194,6 +232,21 @@ function notifyDictionaryUpdated() {
     if (source === "grammar") {
       const index = await loadGrammarDictionary();
       return Boolean(index && index.verbs.length > 0);
+    }
+    if (source === "puns") {
+      const grammarPending = state.grammarIndex ? null : loadGrammarDictionary();
+      const [data] = await Promise.all([
+        loadPunsDictionary(),
+        grammarPending || Promise.resolve(state.grammarIndex)
+      ]);
+      return Boolean(
+        data &&
+        Array.isArray(data.paronyms) &&
+        Array.isArray(data.prefix_split) &&
+        Array.isArray(data.false_roots) &&
+        Array.isArray(data.homonyms) &&
+        Array.isArray(data.curated)
+      );
     }
     return true;
   }
@@ -435,6 +488,7 @@ function notifyDictionaryUpdated() {
 export {
   loadTatoebaPhrases,
   loadGrammarDictionary,
+  loadPunsDictionary,
   ensureSourceData,
   updateDictInfo,
   loadBundledDictionary,

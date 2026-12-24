@@ -598,7 +598,7 @@ import { canonicalSeed } from "../engine/prng.js";
       if (textMode === "letters") {
         return "noise";
       }
-      if (textMode === "grammar" || textMode === "tatoeba") {
+      if (textMode === "grammar" || textMode === "tatoeba" || textMode === "puns") {
         return textMode;
       }
       return "all";

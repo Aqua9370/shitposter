@@ -41,21 +41,22 @@
   const GLOBAL_STATS_CACHE_MS = 90000;
   const GLOBAL_STATS_REFRESH_COOLDOWN_MS = 10000;
   const NICKNAME_RE = /^[A-Za-zА-Яа-яЁё0-9 _]{2,20}$/;
-  const STATS_CATEGORY_KEYS = Object.freeze(["dict10k", "all", "noise", "grammar", "tatoeba", "custom"]);
+  const STATS_CATEGORY_KEYS = Object.freeze(["dict10k", "all", "noise", "grammar", "tatoeba", "puns", "custom"]);
   const STATS_CATEGORY_LABELS = Object.freeze({
     "dict10k": "Словарь 10к",
     "all": "Все подряд",
     "noise": "Шум букв",
     "grammar": "Согласованные фразы",
     "tatoeba": "Tatoeba",
+    "puns": "Каламбуры",
     "custom": "Свой словарь"
   });
 
   const BG_MODES = new Set(["standard", "online", "collage"]);
   const LEGACY_BG_MODES = new Set(["white-noise", "nearest", "bilinear", "bicubic", "gaussian"]);
-  const TEXT_MODES = new Set(["babylon", "letters", "dict", "grammar", "tatoeba"]);
-  const TEXT_SOURCES = new Set(["dict", "grammar", "tatoeba", "custom"]);
-  const LONG_TEXT_MODES = new Set(["grammar", "tatoeba"]);
+  const TEXT_MODES = new Set(["babylon", "letters", "dict", "grammar", "tatoeba", "puns"]);
+  const TEXT_SOURCES = new Set(["dict", "grammar", "tatoeba", "puns", "custom"]);
+  const LONG_TEXT_MODES = new Set(["grammar", "tatoeba", "puns"]);
   const TEXT_LINES = new Set(["both", "top", "bottom"]);
   const WORD_COUNTS = new Set([1, 2, 3, 4]);
 
@@ -70,7 +71,8 @@
     "letters": "Шум букв",
     "dict": "Словарь 10к",
     "grammar": "Падежные фразы",
-    "tatoeba": "Предложения Tatoeba"
+    "tatoeba": "Предложения Tatoeba",
+    "puns": "Каламбуры"
   });
 
   function normalizeBgMode(value) {

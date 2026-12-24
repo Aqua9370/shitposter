@@ -1125,6 +1125,294 @@ import { createRandInt } from "./prng.js";
     };
   }
 
+  function punsCapitalize(text) {
+    const value = String(text == null ? "" : text).trim();
+    if (!value) {
+      return "";
+    }
+    return value.charAt(0).toUpperCase() + value.slice(1);
+  }
+
+  const PUNS_TYPE_WEIGHTS = Object.freeze([
+    Object.freeze({ key: "paronyms", weight: 24 }),
+    Object.freeze({ key: "prefix_split", weight: 20 }),
+    Object.freeze({ key: "false_roots", weight: 22 }),
+    Object.freeze({ key: "homonyms", weight: 14 }),
+    Object.freeze({ key: "curated", weight: 20 })
+  ]);
+
+  const PUNS_HOMONYM_LABELS = Object.freeze({
+    nv: Object.freeze(["существительное", "глагол"]),
+    advn: Object.freeze(["наречие", "существительное"]),
+    an: Object.freeze(["прилагательное", "существительное"])
+  });
+
+  function punsPickType(randInt) {
+    const roll = randInt(1, 100);
+    let total = 0;
+    for (let i = 0; i < PUNS_TYPE_WEIGHTS.length; i += 1) {
+      total += PUNS_TYPE_WEIGHTS[i].weight;
+      if (roll <= total) {
+        return PUNS_TYPE_WEIGHTS[i].key;
+      }
+    }
+    return "curated";
+  }
+
+  function punsValidForms(forms) {
+    return Array.isArray(forms) &&
+      forms.length === 6 &&
+      forms.every((form) => typeof form === "string" && form.length > 0);
+  }
+
+  function punsParonymPair(entry, randInt) {
+    if (!Array.isArray(entry)) {
+      return null;
+    }
+    let formsA = null;
+    let formsB = null;
+    if (entry[0] === "n") {
+      if (
+        typeof entry[1] !== "string" ||
+        !punsValidForms(entry[2]) ||
+        typeof entry[3] !== "string" ||
+        !punsValidForms(entry[4])
+      ) {
+        return null;
+      }
+      formsA = entry[2];
+      formsB = entry[4];
+    } else if (entry[0] === "w") {
+      if (typeof entry[1] !== "string" || typeof entry[2] !== "string") {
+        return null;
+      }
+      const wordA = entry[1];
+      const wordB = entry[2];
+      formsA = [wordA, wordA, wordA, wordA, wordA, wordA];
+      formsB = [wordB, wordB, wordB, wordB, wordB, wordB];
+    } else {
+      return null;
+    }
+    if (randInt(0, 1) === 1) {
+      const swap = formsA;
+      formsA = formsB;
+      formsB = swap;
+    }
+    const template = randInt(0, 3);
+    if (template === 0) {
+      return {
+        top: punsCapitalize("Это не " + formsA[0]),
+        bottom: punsCapitalize("Это " + formsB[0])
+      };
+    }
+    if (template === 1) {
+      return {
+        top: punsCapitalize("Хотел " + formsA[3]),
+        bottom: punsCapitalize("А получил " + formsB[3])
+      };
+    }
+    if (template === 2) {
+      return {
+        top: punsCapitalize("Искал " + formsA[3]),
+        bottom: punsCapitalize("Нашёл " + formsB[3])
+      };
+    }
+    return {
+      top: punsCapitalize("Вместо " + formsA[1] + " —"),
+      bottom: punsCapitalize(formsB[0])
+    };
+  }
+
+  function punsPrefixPair(entry) {
+    if (!Array.isArray(entry) || entry.length < 3) {
+      return null;
+    }
+    const full = String(entry[0] == null ? "" : entry[0]).trim();
+    const prep = String(entry[1] == null ? "" : entry[1]).trim();
+    const rest = String(entry[2] == null ? "" : entry[2]).trim();
+    if (!full || !prep || !rest) {
+      return null;
+    }
+    return {
+      top: punsCapitalize(full),
+      bottom: punsCapitalize(prep + " " + rest)
+    };
+  }
+
+  function punsFalseRootPair(entry, randInt) {
+    if (!Array.isArray(entry) || entry.length < 4) {
+      return null;
+    }
+    const adjective = String(entry[0] == null ? "" : entry[0]).trim();
+    const forms = entry[2];
+    const noun = String(entry[3] == null ? "" : entry[3]).trim();
+    if (!adjective || !noun || !punsValidForms(forms)) {
+      return null;
+    }
+    const template = randInt(0, 3);
+    if (template === 0) {
+      return {
+        top: punsCapitalize("Не " + adjective + ","),
+        bottom: punsCapitalize("а " + noun)
+      };
+    }
+    if (template === 1) {
+      return {
+        top: punsCapitalize(noun + " —"),
+        bottom: punsCapitalize("вот кто " + adjective)
+      };
+    }
+    if (template === 2) {
+      return {
+        top: punsCapitalize("Вместо " + forms[1] + " —"),
+        bottom: punsCapitalize(noun)
+      };
+    }
+    return {
+      top: punsCapitalize("Кто " + adjective + "?"),
+      bottom: punsCapitalize(noun + "!")
+    };
+  }
+
+  function punsHomonymPair(entry, randInt) {
+    if (!Array.isArray(entry) || entry.length < 4) {
+      return null;
+    }
+    const kind = String(entry[0] == null ? "" : entry[0]);
+    const word = String(entry[1] == null ? "" : entry[1]).trim();
+    const normB = String(entry[3] == null ? "" : entry[3]).trim();
+    const labels = PUNS_HOMONYM_LABELS[kind];
+    if (!word || !labels) {
+      return null;
+    }
+    const labelA = labels[0];
+    const labelB = labels[1];
+    const tail = normB && normB.toLowerCase() !== word.toLowerCase() ? normB : labelB;
+    const template = randInt(0, 3);
+    if (template === 0) {
+      return {
+        top: punsCapitalize(word + " — " + labelA),
+        bottom: punsCapitalize("или " + tail + "?")
+      };
+    }
+    if (template === 1) {
+      return {
+        top: punsCapitalize(word + " — это " + labelA),
+        bottom: punsCapitalize("а может, " + labelB + "?")
+      };
+    }
+    if (template === 2) {
+      return {
+        top: punsCapitalize(word + "?"),
+        bottom: punsCapitalize("то " + labelA + ", то " + labelB)
+      };
+    }
+    return {
+      top: punsCapitalize("Слово " + word),
+      bottom: punsCapitalize(labelA + " или " + labelB + "?")
+    };
+  }
+
+  function punsCuratedPair(entry) {
+    if (!Array.isArray(entry) || entry.length < 2) {
+      return null;
+    }
+    const top = String(entry[0] == null ? "" : entry[0]).trim();
+    const bottom = String(entry[1] == null ? "" : entry[1]).trim();
+    if (!top || !bottom) {
+      return null;
+    }
+    return { top, bottom };
+  }
+
+  function punsBuildPair(type, entry, randInt) {
+    if (type === "paronyms") {
+      return punsParonymPair(entry, randInt);
+    }
+    if (type === "prefix_split") {
+      return punsPrefixPair(entry);
+    }
+    if (type === "false_roots") {
+      return punsFalseRootPair(entry, randInt);
+    }
+    if (type === "homonyms") {
+      return punsHomonymPair(entry, randInt);
+    }
+    if (type === "curated") {
+      return punsCuratedPair(entry);
+    }
+    return null;
+  }
+
+  function punsPhrasePair(seedString) {
+    const cacheKey = String(seedString);
+    const cached = state.punsPhraseCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    const fallback = () => ({
+      top: stripTrailingPeriod(dictionaryLine(seedString, 0x70756e31)),
+      bottom: stripTrailingPeriod(dictionaryLine(seedString, 0x70756e32))
+    });
+    const data = state.punsData;
+    if (!data || typeof data !== "object") {
+      return fallback();
+    }
+
+    let pair = null;
+    let signature = "";
+    for (let attempt = 0; attempt < 24; attempt += 1) {
+      const attemptSeed = attempt === 0
+        ? seedString
+        : String(seedString) + "|puns|" + attempt;
+      const randInt = createRandInt(attemptSeed, 0x70756e73);
+      const type = punsPickType(randInt);
+      const pool = data[type];
+      if (!Array.isArray(pool) || pool.length === 0) {
+        continue;
+      }
+      const entry = pool[randInt(0, pool.length - 1)];
+      const raw = punsBuildPair(type, entry, randInt);
+      if (!raw) {
+        continue;
+      }
+      const top = stripTrailingPeriod(String(raw.top).replace(/\s+/g, " ").trim());
+      const bottom = stripTrailingPeriod(String(raw.bottom).replace(/\s+/g, " ").trim());
+      if (!top || !bottom) {
+        continue;
+      }
+      if (top.length + bottom.length + 1 > MAX_CAPTION_CHARS) {
+        continue;
+      }
+      const candidateSignature = top + "\u0001" + bottom;
+      if (state.punsRecent.includes(candidateSignature)) {
+        continue;
+      }
+      pair = { top, bottom };
+      signature = candidateSignature;
+      break;
+    }
+
+    if (!pair) {
+      return fallback();
+    }
+
+    state.punsRecent.push(signature);
+    while (state.punsRecent.length > GRAMMAR_RECENT_LIMIT) {
+      state.punsRecent.shift();
+    }
+    state.punsPhraseCache.set(cacheKey, pair);
+    while (state.punsPhraseCache.size > GRAMMAR_CACHE_LIMIT) {
+      const oldest = state.punsPhraseCache.keys().next();
+      if (oldest.done) {
+        break;
+      }
+      state.punsPhraseCache.delete(oldest.value);
+    }
+    return pair;
+  }
+
   function getMemeText(seedString) {
     if (state.mode === "babylon") {
       const seed = BigInt(seedString);
@@ -1160,6 +1448,10 @@ import { createRandInt } from "./prng.js";
 
     if (state.mode === "tatoeba") {
       return tatoebaPhrasePair(seedString);
+    }
+
+    if (state.mode === "puns") {
+      return punsPhrasePair(seedString);
     }
 
     if (!state.wordsTop && !state.wordsBottom) {
@@ -1345,6 +1637,7 @@ export {
   grammarPhrasePair,
   grammarFixedPhrasePair,
   tatoebaPhrasePair,
+  punsPhrasePair,
   getMemeText,
   fontString,
   ellipsizeLine,

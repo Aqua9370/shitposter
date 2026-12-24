@@ -714,7 +714,7 @@ function statsCategoryKey() {
   if (state.mode === "letters") {
     return "noise";
   }
-  if (state.mode === "grammar" || state.mode === "tatoeba") {
+  if (state.mode === "grammar" || state.mode === "tatoeba" || state.mode === "puns") {
     return state.mode;
   }
   return "all";

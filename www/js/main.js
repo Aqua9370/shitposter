@@ -454,7 +454,7 @@ const {
     }
     if (decoded.text && TEXT_MODES.has(decoded.text)) {
       let nextMode = decoded.text;
-      if (nextMode === "grammar" || nextMode === "tatoeba") {
+      if (nextMode === "grammar" || nextMode === "tatoeba" || nextMode === "puns") {
         if (await ensureSourceData(nextMode)) {
           state.textSource = nextMode;
         } else {
@@ -462,7 +462,7 @@ const {
           state.textSource = state.dictIsCustom ? "custom" : "dict";
           showToast("Источник недоступен, включён словарь 10к");
         }
-      } else if (nextMode === "dict" && (state.textSource === "grammar" || state.textSource === "tatoeba")) {
+      } else if (nextMode === "dict" && (state.textSource === "grammar" || state.textSource === "tatoeba" || state.textSource === "puns")) {
         state.textSource = state.dictIsCustom ? "custom" : "dict";
       }
       state.mode = nextMode;
@@ -878,7 +878,7 @@ const {
       }
     });
 
-    window.addEventListener("hashchange", () => {
+    window.addEventListener("hashchange", async () => {
       const memeId = readMemeHash();
       if (memeId) {
         showCommunityMemeById(memeId, false);
@@ -896,9 +896,23 @@ const {
       }
 
       if (hash.text && hash.text !== state.mode) {
-        state.mode = hash.text;
+        let nextMode = hash.text;
+        if (nextMode === "grammar" || nextMode === "tatoeba" || nextMode === "puns") {
+          if (await ensureSourceData(nextMode)) {
+            state.textSource = nextMode;
+          } else {
+            nextMode = "dict";
+            state.textSource = state.dictIsCustom ? "custom" : "dict";
+            showToast("Источник недоступен, включён словарь 10к");
+          }
+        } else if (nextMode === "dict" && (state.textSource === "grammar" || state.textSource === "tatoeba" || state.textSource === "puns")) {
+          state.textSource = state.dictIsCustom ? "custom" : "dict";
+        }
+        state.mode = nextMode;
         safeStorage.set(STORAGE_TEXT_MODE, state.mode);
+        safeStorage.set(STORAGE_TEXT_SOURCE, state.textSource);
         updateModeUI();
+        updateTextSourceUI();
         changed = true;
       }
 
@@ -1130,9 +1144,9 @@ async function init() {
   if (TEXT_SOURCES.has(storedSource)) {
     state.textSource = storedSource;
   }
-  if (state.mode === "grammar" || state.mode === "tatoeba") {
+  if (state.mode === "grammar" || state.mode === "tatoeba" || state.mode === "puns") {
     state.textSource = state.mode;
-  } else if (state.mode === "dict" && (state.textSource === "grammar" || state.textSource === "tatoeba")) {
+  } else if (state.mode === "dict" && (state.textSource === "grammar" || state.textSource === "tatoeba" || state.textSource === "puns")) {
     state.mode = state.textSource;
   }
   const storedLines = safeStorage.get(STORAGE_TEXT_LINES);
@@ -1154,9 +1168,9 @@ async function init() {
   const initialHash = readHash();
   if (initialHash.text) {
     state.mode = initialHash.text;
-    if (state.mode === "grammar" || state.mode === "tatoeba") {
+    if (state.mode === "grammar" || state.mode === "tatoeba" || state.mode === "puns") {
       state.textSource = state.mode;
-    } else if (state.mode === "dict" && (state.textSource === "grammar" || state.textSource === "tatoeba")) {
+    } else if (state.mode === "dict" && (state.textSource === "grammar" || state.textSource === "tatoeba" || state.textSource === "puns")) {
       state.textSource = "dict";
     }
   }
@@ -1206,7 +1220,7 @@ async function init() {
     state.textSource = "dict";
     safeStorage.set(STORAGE_TEXT_SOURCE, state.textSource);
   }
-  if ((state.textSource === "grammar" || state.textSource === "tatoeba") && (state.mode === "dict" || state.mode === "grammar" || state.mode === "tatoeba")) {
+  if ((state.textSource === "grammar" || state.textSource === "tatoeba" || state.textSource === "puns") && (state.mode === "dict" || state.mode === "grammar" || state.mode === "tatoeba" || state.mode === "puns")) {
     if (await ensureSourceData(state.textSource)) {
       state.mode = state.textSource;
       safeStorage.set(STORAGE_TEXT_MODE, state.mode);
@@ -1217,7 +1231,7 @@ async function init() {
       safeStorage.set(STORAGE_TEXT_MODE, state.mode);
       showToast("Источник недоступен, включён словарь 10к");
     }
-  } else if (state.mode === "grammar" || state.mode === "tatoeba") {
+  } else if (state.mode === "grammar" || state.mode === "tatoeba" || state.mode === "puns") {
     state.mode = "dict";
     safeStorage.set(STORAGE_TEXT_MODE, state.mode);
   }
